@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#F5F7FA"/>
+  <!-- Top Vault Yellow database disc -->
+  <ellipse cx="256" cy="126" rx="142" ry="52" fill="#FCFA70"/>
+  <!-- Middle Vault Aqua database band -->
+  <path d="M114 156 C114 185 178 208 256 208 C334 208 398 185 398 156 L398 254 C398 283 334 306 256 306 C178 306 114 283 114 254 Z" fill="#85CED1"/>
+  <!-- Bottom Vault Navy database band -->
+  <path d="M114 284 C114 313 178 336 256 336 C334 336 398 313 398 284 L398 386 C398 415 334 438 256 438 C178 438 114 415 114 386 Z" fill="#394671"/>
+  <!-- Crisp left-side flat facet accent on bottom band -->
+  <path d="M114 284 C114 313 178 336 256 336 L256 438 C178 438 114 415 114 386 Z" fill="#475688"/>
+  <!-- Centered white keyhole lock mark -->
+  <circle cx="256" cy="346" r="24" fill="#FFFFFF"/>
+  <path d="M244 358 L268 358 L274 402 L238 402 Z" fill="#FFFFFF"/>
+  <!-- Small white indicator dots on middle band -->
+  <circle cx="176" cy="242" r="11" fill="#FFFFFF"/>
+  <circle cx="214" cy="248" r="11" fill="#FFFFFF"/>
+</svg>

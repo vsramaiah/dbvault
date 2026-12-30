@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F5F7FA" />
+  <meta name="description" content="DBVault Cloud — 24/7 zero-knowledge team DBA vault powered by Supabase." />
+  <title>DBVault — Team DBA Credential Vault</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=2" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css?v=1" />
+</head>
+<body>
+  <!-- AUTH SCREEN (Sign In / Sign Up) -->
+  <main id="auth-screen" class="auth-screen">
+    <div class="auth-card auth-card-split">
+      <div class="auth-hero">
+        <div class="brand-badge" data-icon="brandShieldLarge" aria-hidden="true"></div>
+        <h1 class="brand-title">Welcome to DBVault</h1>
+        <p id="auth-subtitle" class="auth-subtitle">Sign in to access your team's database servers</p>
+      </div>
+
+      <div class="auth-sheet">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
+          <button type="button" id="mode-signin-btn" class="btn btn-primary btn-sm">Sign In</button>
+          <button type="button" id="mode-signup-btn" class="btn btn-dark btn-sm">Create Account</button>
+        </div>
+
+        <form id="auth-form" class="auth-form" autocomplete="off">
+          <div class="auth-field">
+            <label class="field-label" for="auth-email">Email</label>
+            <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email" />
+          </div>
+
+          <div id="auth-name-wrap" class="auth-field hidden">
+            <label class="field-label" for="auth-displayname">Display Name</label>
+            <input id="auth-displayname" type="text" placeholder="e.g. Lead DBA" autocomplete="name" />
+          </div>
+
+          <div class="auth-field">
+            <label class="field-label" for="auth-password">Password</label>
+            <div class="input-with-action">
+              <input id="auth-password" type="password" placeholder="Enter your password" required autocomplete="current-password" />
+              <button type="button" class="icon-btn" id="auth-toggle-pw" data-icon="eye" aria-label="Show password"></button>
+            </div>
+          </div>
+
+          <p id="auth-error" class="inline-notice hidden" role="alert"></p>
+
+          <button id="auth-submit-btn" type="submit" class="btn btn-primary btn-block btn-with-icon">
+            <span class="icon-inline" data-icon="lock"></span>
+            <span id="auth-submit-label">Sign In</span>
+          </button>
+        </form>
+
+        <div class="auth-note" style="margin-top:16px">
+          <span class="auth-note-icon" data-icon="shieldAlert" aria-hidden="true"></span>
+          <div>
+            <strong>Zero-Knowledge Encryption</strong>
+            <p>The first user to sign up becomes <strong>Admin</strong>. Stored DB &amp; server passwords are encrypted in your browser with AES-256-GCM before reaching Supabase.</p>
+          </div>
+        </div>
+
+        <p class="auth-version-credit"><span class="num">v1.0.0</span> · Cloud Edition · Built by <strong>VISIRA</strong></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- VAULT PASSPHRASE UNLOCK MODAL (Required to encrypt/decrypt secrets client-side) -->
+  <div id="vault-key-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="vk-title">
+    <div class="modal-backdrop"></div>
+    <div class="confirm-card">
+      <h3 id="vk-title" class="confirm-title">Enter Team Vault Passphrase</h3>
+      <p class="confirm-message" style="margin-bottom:14px">Used only in your browser to encrypt &amp; decrypt server and database passwords with <strong>AES-256-GCM</strong>. Never sent to Supabase.</p>
+      <form id="vault-key-form" autocomplete="off">
+        <div class="field-group">
+          <label class="field-label" for="vk-input">Team Vault Passphrase (min 8 chars)</label>
+          <div class="input-with-action">
+            <input id="vk-input" type="password" placeholder="Enter shared team passphrase" minlength="8" required />
+            <button type="button" class="icon-btn" id="vk-toggle" data-icon="eye" aria-label="Show passphrase"></button>
+          </div>
+        </div>
+        <p id="vk-error" class="inline-notice hidden" role="alert"></p>
+        <div class="confirm-actions">
+          <button id="vk-signout-btn" type="button" class="btn btn-outline">Sign Out</button>
+          <button id="vk-submit-btn" type="submit" class="btn btn-primary">Unlock Vault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AUTHENTICATED APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="header-left">
+          <span class="header-logo" data-icon="brandShieldHeader" aria-hidden="true"></span>
+          <div class="header-title-group">
+            <span class="header-title">DBVault</span>
+            <span id="header-user-meta" class="header-status">Signed in</span>
+          </div>
+        </div>
+
+        <nav class="desktop-nav" aria-label="Primary navigation">
+          <button type="button" class="top-nav-tab active" data-tab="servers">
+            <span class="icon-inline" data-icon="database"></span><span>Servers</span>
+          </button>
+          <button type="button" class="top-nav-tab admin-only hidden" data-tab="team">
+            <span class="icon-inline" data-icon="users"></span><span>Team</span>
+          </button>
+          <button type="button" class="top-nav-tab admin-only hidden" data-tab="audit">
+            <span class="icon-inline" data-icon="audit"></span><span>Audit</span>
+          </button>
+          <button type="button" class="top-nav-tab" data-tab="settings">
+            <span class="icon-inline" data-icon="navSettings"></span><span>Settings</span>
+          </button>
+        </nav>
+
+        <div class="header-right">
+          <span id="header-role-pill" class="role-pill">Viewer</span>
+          <button id="header-logout-btn" type="button" class="header-lock-btn" aria-label="Sign out" title="Sign out">
+            <span class="icon-inline" data-icon="logout"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <!-- TAB 1: SERVERS -->
+      <section id="tab-servers" class="tab-panel active" aria-label="Database servers">
+        <div class="toolbar-top">
+          <div class="search-box">
+            <span class="icon-inline" data-icon="search" aria-hidden="true"></span>
+            <input id="search-input" type="search" placeholder="Search server name, host/IP, engine, database, OS..." autocomplete="off" />
+            <button id="search-clear-btn" type="button" class="icon-btn-dark hidden" aria-label="Clear search">&times;</button>
+          </div>
+          <button id="add-server-btn" type="button" class="btn btn-primary btn-with-icon writer-only hidden">
+            <span class="icon-inline" data-icon="plus"></span>
+            <span>Add Server</span>
+          </button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-dropdowns">
+            <select id="engine-filter" class="select-input filter-select" aria-label="Filter by engine">
+              <option value="all">All Engines</option>
+              <option value="mssql">MSSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="mariadb">MariaDB</option>
+              <option value="postgres">Postgres</option>
+              <option value="oracle">Oracle</option>
+              <option value="iris">IRIS</option>
+              <option value="mongodb">MongoDB</option>
+              <option value="redis">Redis</option>
+              <option value="other">Other</option>
+            </select>
+
+            <select id="env-filter" class="select-input filter-select" aria-label="Filter by environment">
+              <option value="all">All Envs</option>
+              <option value="prod">PROD</option>
+              <option value="uat">UAT</option>
+              <option value="testing">Testing</option>
+              <option value="dev">DEV</option>
+              <option value="dr">DR</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="vault-meta-row">
+          <div id="server-count" class="vault-count">0 servers</div>
+          <button id="compact-toggle-btn" type="button" class="compact-toggle-btn" aria-pressed="false">
+            <span class="icon-inline" data-icon="compactList" aria-hidden="true"></span>
+            <span id="compact-toggle-label">Compact</span>
+          </button>
+        </div>
+
+        <div id="server-list" class="server-grid"></div>
+      </section>
+
+      <!-- TAB 2: TEAM (ADMIN ONLY) -->
+      <section id="tab-team" class="tab-panel" aria-label="Team access management">
+        <div class="section-heading">
+          <div>
+            <h2>Team Access</h2>
+            <p class="section-sub">New members sign up using your GitHub Pages link; manage their role &amp; server access here.</p>
+          </div>
+          <button id="team-refresh-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+        </div>
+        <div id="team-list" class="team-list"></div>
+      </section>
+
+      <!-- TAB 3: AUDIT LOGS (ADMIN ONLY) -->
+      <section id="tab-audit" class="tab-panel" aria-label="Audit logs">
+        <div class="section-heading">
+          <div>
+            <h2>Audit Log</h2>
+            <p class="section-sub">Every password reveal, copy, edit, and sign-in is recorded</p>
+          </div>
+          <button id="audit-refresh-btn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+        </div>
+
+        <div class="toolbar-top" style="margin-bottom:14px">
+          <div class="search-box">
+            <span class="icon-inline" data-icon="search" aria-hidden="true"></span>
+            <input id="audit-search-input" type="search" placeholder="Search user, server, action, details..." autocomplete="off" />
+          </div>
+          <select id="audit-action-filter" class="select-input" aria-label="Filter by action">
+            <option value="ALL">All Actions</option>
+            <option value="PASSWORD_REVEAL">DB Password Reveals</option>
+            <option value="PASSWORD_COPY">DB Password Copies</option>
+            <option value="OS_PASSWORD_REVEAL">Server Password Reveals</option>
+            <option value="OS_PASSWORD_COPY">Server Password Copies</option>
+            <option value="OS_LOGIN_CREATE">Server Login Added</option>
+            <option value="OS_LOGIN_UPDATE">Server Login Updated</option>
+            <option value="OS_LOGIN_DELETE">Server Login Deleted</option>
+            <option value="SERVER_CREATE">Server Created</option>
+            <option value="SERVER_UPDATE">Server Updated</option>
+            <option value="SERVER_DELETE">Server Deleted</option>
+            <option value="LOGIN_CREATE">DB Login Added</option>
+            <option value="LOGIN_UPDATE">DB Login Updated</option>
+            <option value="LOGIN_DELETE">DB Login Deleted</option>
+            <option value="LOGIN_SUCCESS">User Sign-In</option>
+            <option value="LOGOUT">Sign-Out</option>
+            <option value="USER_UPDATE">User Updated</option>
+            <option value="BACKUP_EXPORT">Backup Export</option>
+            <option value="BACKUP_IMPORT">Backup Import</option>
+            <option value="EXCEL_EXPORT">Excel Export</option>
+          </select>
+        </div>
+
+        <div class="card-panel audit-card">
+          <div id="audit-list" class="audit-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS -->
+      <section id="tab-settings" class="tab-panel" aria-label="Settings">
+        <div class="section-heading">
+          <h2>Settings</h2>
+        </div>
+
+        <div class="settings-grid">
+          <div class="card-panel settings-group">
+            <h3 class="group-title">My Account</h3>
+            <div class="about-rows">
+              <div class="about-row">
+                <span class="about-key">Email</span>
+                <span id="settings-email" class="about-val num">—</span>
+              </div>
+              <div class="about-row">
+                <span class="about-key">Role</span>
+                <span id="settings-role" class="about-val">—</span>
+              </div>
+              <div class="about-row">
+                <span class="about-key">Server Access</span>
+                <span id="settings-scope" class="about-val">—</span>
+              </div>
+            </div>
+            <button id="change-vault-key-btn" type="button" class="btn btn-dark btn-block" style="margin-top:12px">Change / Re-enter Vault Passphrase</button>
+          </div>
+
+          <div class="card-panel settings-group writer-only hidden">
+            <h3 class="group-title">Backup &amp; Restore</h3>
+            <p class="section-sub" style="margin:-6px 0 14px">Export or import an AES-256-GCM encrypted <strong>.dbvault</strong> backup (compatible with your local DBVault exports!).</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <button id="backup-export-btn" type="button" class="btn btn-primary">Export Backup</button>
+              <button id="backup-import-btn" type="button" class="btn btn-dark">Import Backup</button>
+            </div>
+            <button id="backup-excel-btn" type="button" class="btn btn-outline btn-block" style="margin-top:10px">Export to Excel (.csv)</button>
+            <input id="backup-file-input" type="file" accept=".dbvault,.json" class="hidden" />
+          </div>
+
+          <div class="card-panel settings-group">
+            <div class="about-header">
+              <span class="about-logo" data-icon="brandShieldHeader" aria-hidden="true"></span>
+              <div class="about-title-wrap">
+                <h3 class="group-title" style="margin:0">DBVault Cloud</h3>
+                <span class="about-sub">GitHub Pages + Supabase (24/7 Free)</span>
+              </div>
+              <span class="badge">v1.0.0</span>
+            </div>
+
+            <div class="about-rows">
+              <div class="about-row">
+                <span class="about-key">Backend</span>
+                <span class="about-val num">Supabase Postgres + RLS</span>
+              </div>
+              <div class="about-row">
+                <span class="about-key">Secret Encryption</span>
+                <span class="about-val num">Client-Side AES-256-GCM</span>
+              </div>
+              <div class="about-row">
+                <span class="about-key">Clipboard Auto-Clear</span>
+                <span class="about-val num">30 seconds</span>
+              </div>
+            </div>
+
+            <button id="settings-logout-btn" type="button" class="btn btn-dark btn-block btn-with-icon" style="margin-top:14px">
+              <span class="icon-inline" data-icon="logout"></span>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+
+        <footer class="settings-footer" aria-label="Credit">
+          <div class="footer-pill">
+            <span>Built with</span>
+            <span class="icon-inline footer-heart" data-icon="heart" aria-label="love"></span>
+            <span>by</span>
+            <strong class="footer-brand">VISIRA</strong>
+          </div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="nav-tab active" data-tab="servers">
+        <span class="icon-inline" data-icon="database"></span><span>Servers</span>
+      </button>
+      <button type="button" class="nav-tab admin-only hidden" data-tab="team">
+        <span class="icon-inline" data-icon="users"></span><span>Team</span>
+      </button>
+      <button type="button" class="nav-tab admin-only hidden" data-tab="audit">
+        <span class="icon-inline" data-icon="audit"></span><span>Audit</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="settings">
+        <span class="icon-inline" data-icon="navSettings"></span><span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- SERVER DETAIL MODAL -->
+  <div id="server-detail-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sd-title">
+    <div class="modal-backdrop" id="sd-backdrop"></div>
+    <div class="modal-sheet modal-sheet-wide sd-sheet">
+      <div class="sd-header-bar">
+        <div class="sd-header-left">
+          <span id="sd-engine-badge" class="sd-engine-pill">MYSQL</span>
+          <div class="sd-header-text">
+            <div class="sd-title-row">
+              <h2 id="sd-title" class="sd-title">Server</h2>
+              <span id="sd-env-badge" class="sd-env-pill">DEV</span>
+            </div>
+            <div id="sd-host-label" class="sd-endpoint">host:3306</div>
+          </div>
+        </div>
+        <div class="sd-header-actions">
+          <button id="sd-pin-btn" type="button" class="sd-hdr-icon-btn sd-writer-only" aria-label="Pin server" title="Favorite / Pin to top"></button>
+          <button id="sd-edit-btn" type="button" class="sd-hdr-icon-btn sd-writer-only" data-icon="edit" aria-label="Edit server" title="Edit server"></button>
+          <button id="sd-delete-btn" type="button" class="sd-hdr-icon-btn sd-hdr-danger sd-writer-only" data-icon="trash" aria-label="Delete server" title="Delete server"></button>
+          <button id="sd-close-btn" type="button" class="sd-hdr-icon-btn" aria-label="Close" title="Close">&times;</button>
+        </div>
+      </div>
+
+      <div class="sd-body">
+        <div id="sd-meta-rows" class="sd-config-grid"></div>
+        <div id="sd-notes-wrap" class="sd-notes-strip hidden"></div>
+
+        <div class="logins-section">
+          <div class="logins-header">
+            <h3 class="sd-section-title">Database Logins <span id="sd-login-count" class="sd-count-badge num">0</span></h3>
+            <button id="sd-add-login-btn" type="button" class="btn btn-primary btn-sm btn-with-icon sd-writer-only">
+              <span class="icon-inline" data-icon="plus"></span>
+              <span>Add Login</span>
+            </button>
+          </div>
+          <div id="sd-logins-list" class="logins-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT SERVER MODAL -->
+  <div id="server-form-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="sf-title">
+    <div class="modal-backdrop" id="sf-backdrop"></div>
+    <div class="confirm-card modal-form-card">
+      <div class="modal-header" style="margin-bottom:14px">
+        <h3 id="sf-title" class="confirm-title" style="margin:0">Add Database Server</h3>
+        <button id="sf-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="server-form" autocomplete="off">
+        <input type="hidden" id="sf-id" value="" />
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="sf-label-name">Label Name</label>
+            <input id="sf-label-name" type="text" placeholder="e.g. Core Billing Primary" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-os-name">OS *</label>
+            <input id="sf-os-name" type="text" list="os-options" placeholder="e.g. Windows Server, RHEL, Ubuntu" required />
+            <datalist id="os-options">
+              <option value="Windows Server"></option>
+              <option value="RHEL"></option>
+              <option value="Ubuntu"></option>
+              <option value="CentOS"></option>
+              <option value="Oracle Linux"></option>
+              <option value="AIX"></option>
+              <option value="Debian"></option>
+            </datalist>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-os-version">OS Version *</label>
+            <input id="sf-os-version" type="text" class="num" placeholder="e.g. 2022, 9.4, 22.04 LTS" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-name">Server Name *</label>
+            <input id="sf-name" type="text" placeholder="e.g. Prod ERP Primary" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-os-port">OS Port</label>
+            <input id="sf-os-port" type="text" class="num" placeholder="e.g. 22 (SSH) / 3389 (RDP)" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-engine">Engine *</label>
+            <select id="sf-engine" class="select-input" required>
+              <option value="mssql">MSSQL (SQL Server)</option>
+              <option value="mysql">MySQL</option>
+              <option value="mariadb">MariaDB</option>
+              <option value="postgres">PostgreSQL</option>
+              <option value="oracle">Oracle</option>
+              <option value="iris">InterSystems IRIS</option>
+              <option value="mongodb">MongoDB</option>
+              <option value="redis">Redis</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-host">Host / IP *</label>
+            <input id="sf-host" type="text" class="num" placeholder="e.g. 10.20.1.50 or db.internal" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-port">DB Port</label>
+            <input id="sf-port" type="text" class="num" placeholder="1433" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-instance">Instance Name</label>
+            <input id="sf-instance" type="text" placeholder="e.g. MSSQLSERVER, ORCL, USER" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-server-version">Server Version</label>
+            <input id="sf-server-version" type="text" class="num" placeholder="e.g. 2022, 8.0.36, 16.2, 19c" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-database">Default Database</label>
+            <input id="sf-database" type="text" placeholder="e.g. master, erp_prod" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sf-env">Environment *</label>
+            <select id="sf-env" class="select-input" required>
+              <option value="prod">PROD (Production)</option>
+              <option value="uat">UAT / Staging</option>
+              <option value="testing">Testing / QA</option>
+              <option value="dev">DEV (Development)</option>
+              <option value="dr">DR (Disaster Recovery)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="sf-notes">Notes</label>
+          <textarea id="sf-notes" placeholder="Backup schedule, AlwaysOn listener, maintenance window, etc."></textarea>
+        </div>
+        <div class="confirm-actions">
+          <button id="sf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+          <button id="sf-save-btn" type="submit" class="btn btn-primary">Save Server</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT SERVER CREDENTIALS MODAL -->
+  <div id="os-login-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="olf-title">
+    <div class="modal-backdrop" id="olf-backdrop"></div>
+    <div class="confirm-card modal-form-card modal-login-wide">
+      <div class="modal-header" style="margin-bottom:14px">
+        <h3 id="olf-title" class="confirm-title" style="margin:0">Add Server Logins</h3>
+        <button id="olf-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="os-login-form" autocomplete="off">
+        <input type="hidden" id="olf-id" value="" />
+        <input type="hidden" id="olf-server-id" value="" />
+        <div id="olf-rows" class="login-batch-rows"></div>
+        <div id="olf-add-more-wrap" style="margin:10px 0 14px">
+          <button id="olf-add-more-btn" type="button" class="btn btn-dark btn-sm btn-with-icon">
+            <span class="icon-inline" data-icon="plus"></span>
+            <span>Add Another Login</span>
+          </button>
+        </div>
+        <div class="confirm-actions">
+          <button id="olf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+          <button id="olf-save-btn" type="submit" class="btn btn-primary">Save Login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT DB LOGIN MODAL -->
+  <div id="login-form-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="lf-title">
+    <div class="modal-backdrop" id="lf-backdrop"></div>
+    <div class="confirm-card modal-form-card modal-login-wide">
+      <div class="modal-header" style="margin-bottom:14px">
+        <h3 id="lf-title" class="confirm-title" style="margin:0">Add Database Logins</h3>
+        <button id="lf-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="login-form" autocomplete="off">
+        <input type="hidden" id="lf-id" value="" />
+        <input type="hidden" id="lf-server-id" value="" />
+        <div id="lf-rows" class="login-batch-rows"></div>
+        <div id="lf-add-more-wrap" style="margin:10px 0 14px">
+          <button id="lf-add-more-btn" type="button" class="btn btn-dark btn-sm btn-with-icon">
+            <span class="icon-inline" data-icon="plus"></span>
+            <span>Add Another Login</span>
+          </button>
+        </div>
+        <div class="confirm-actions">
+          <button id="lf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+          <button id="lf-save-btn" type="submit" class="btn btn-primary">Save Login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MANAGE TEAM MEMBER MODAL -->
+  <div id="user-form-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="uf-title">
+    <div class="modal-backdrop" id="uf-backdrop"></div>
+    <div class="confirm-card modal-form-card">
+      <div class="modal-header" style="margin-bottom:14px">
+        <h3 id="uf-title" class="confirm-title" style="margin:0">Manage Member</h3>
+        <button id="uf-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <form id="user-form" autocomplete="off">
+        <input type="hidden" id="uf-id" value="" />
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label class="field-label" for="uf-role">Role</label>
+            <select id="uf-role" class="select-input">
+              <option value="viewer">Viewer (Read-Only)</option>
+              <option value="dba">DBA (Read &amp; Write)</option>
+              <option value="admin">Admin (Full Control)</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="uf-scope">Server Access Scope</label>
+            <select id="uf-scope" class="select-input">
+              <option value="all">All Servers</option>
+              <option value="assigned">Assigned Servers Only</option>
+            </select>
+          </div>
+        </div>
+        <div id="uf-servers-wrap" class="field-group hidden">
+          <label class="field-label">Assign Specific Servers</label>
+          <div id="uf-servers-list" class="checkbox-grid"></div>
+        </div>
+        <div class="field-group">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="uf-active" checked />
+            <span>Account Active</span>
+          </label>
+        </div>
+        <p id="uf-error" class="inline-notice hidden" role="alert"></p>
+        <div class="confirm-actions">
+          <button id="uf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+          <button id="uf-save-btn" type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- BACKUP PASSWORD MODAL -->
+  <div id="backup-pw-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="bpw-title">
+    <div class="modal-backdrop" id="bpw-backdrop"></div>
+    <div class="confirm-card">
+      <div class="modal-header" style="margin-bottom:12px">
+        <h3 id="bpw-title" class="confirm-title" style="margin:0">Export Encrypted Backup</h3>
+        <button id="bpw-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <p id="bpw-message" class="confirm-message" style="margin-bottom:12px"></p>
+      <form id="backup-pw-form" autocomplete="off">
+        <div class="field-group">
+          <label class="field-label" for="bpw-password">Backup Password *</label>
+          <div class="input-with-action">
+            <input id="bpw-password" type="password" placeholder="Min 8 characters" minlength="8" required />
+            <button type="button" class="icon-btn" id="bpw-toggle" data-icon="eye" aria-label="Show password"></button>
+          </div>
+        </div>
+        <div id="bpw-confirm-wrap" class="field-group">
+          <label class="field-label" for="bpw-confirm">Confirm Backup Password *</label>
+          <div class="input-with-action">
+            <input id="bpw-confirm" type="password" placeholder="Re-enter backup password" minlength="8" />
+            <button type="button" class="icon-btn" id="bpw-confirm-toggle" data-icon="eye" aria-label="Show password"></button>
+          </div>
+        </div>
+        <p id="bpw-error" class="inline-notice hidden" role="alert"></p>
+        <div class="confirm-actions">
+          <button id="bpw-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+          <button id="bpw-submit-btn" type="submit" class="btn btn-primary">Export .dbvault</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONFIRM MODAL -->
+  <div id="confirm-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-backdrop" id="confirm-backdrop"></div>
+    <div class="confirm-card">
+      <h3 id="confirm-title" class="confirm-title">Are you sure?</h3>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+        <button id="confirm-ok-btn" type="button" class="btn btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-text"></span>
+  </div>
+
+  <script src="./config.js?v=1"></script>
+  <script src="./icons.js?v=1"></script>
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
