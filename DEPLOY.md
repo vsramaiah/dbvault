@@ -1,6 +1,6 @@
 # Deploy DBVault Cloud to GitHub Pages (Free, 24/7)
 
-Everything inside this `cloud/` folder is already connected to your Supabase project (`https://lgorplcrlxcffrkjnvvg.supabase.co`).
+Everything inside this `cloud/` folder is already connected to your Supabase project (`https://kojxkzzutnhcofyikfxm.supabase.co`).
 
 ---
 
