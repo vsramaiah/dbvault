@@ -968,28 +968,53 @@
       if (backupMode === 'export') {
         if (pw !== $('bpw-confirm').value) { $('bpw-error').textContent = 'Passwords do not match.'; $('bpw-error').classList.remove('hidden'); return; }
         submitBtn.disabled = true;
+        const prevText = submitBtn.textContent;
+        submitBtn.textContent = 'Exporting...';
         try {
           const [servers, osL, dbL] = await Promise.all([sbRest('/servers?select=*'), sbRest('/server_os_logins?select=*'), sbRest('/server_logins?select=*')]);
           const payload = { servers: [] };
-          for (const s of servers) {
+          for (const s of (servers || [])) {
             const osLogins = [];
-            for (const o of osL.filter((x) => x.server_id === s.id)) osLogins.push({ username: o.username, password: o.password_enc ? await decryptText(o.password_enc) : '', notes: o.notes || '' });
+            for (const o of (osL || []).filter((x) => x.server_id === s.id)) {
+              let plain = '';
+              if (o.password_enc) {
+                try { plain = await decryptText(o.password_enc); }
+                catch { throw new Error(`Could not decrypt server login "${o.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
+              }
+              osLogins.push({ username: o.username, password: plain, notes: o.notes || '' });
+            }
             const logins = [];
-            for (const l of dbL.filter((x) => x.server_id === s.id)) logins.push({ username: l.username, host: l.host || '', password: l.password_enc ? await decryptText(l.password_enc) : '', authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
+            for (const l of (dbL || []).filter((x) => x.server_id === s.id)) {
+              let plain = '';
+              if (l.password_enc) {
+                try { plain = await decryptText(l.password_enc); }
+                catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
+              }
+              logins.push({ username: l.username, host: l.host || '', password: plain, authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
+            }
             payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
           }
           const env = await encryptBackup(payload, pw);
+          const url = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
+          const d = new Date();
+          const p = (n) => String(n).padStart(2, '0');
+          const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
-          a.download = `dbvault-backup.dbvault`; a.click();
-          logAudit('BACKUP_EXPORT', 'backup', '', `${servers.length} server(s)`);
+          a.href = url;
+          a.download = `dbvault-backup-${stamp}.dbvault`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          logAudit('BACKUP_EXPORT', 'backup', '', `${(servers || []).length} server(s)`);
           $('backup-pw-modal').classList.add('hidden');
-          showToast('Backup exported');
+          showToast('Encrypted backup exported');
         } catch (err) {
-          $('bpw-error').textContent = err.message || 'Export failed';
+          $('bpw-error').textContent = (err && err.message) ? err.message : 'Export failed — check your Team Vault Passphrase.';
           $('bpw-error').classList.remove('hidden');
         } finally {
           submitBtn.disabled = false;
+          submitBtn.textContent = prevText;
         }
       } else {
         submitBtn.disabled = true;
@@ -1064,20 +1089,40 @@
 
     $('backup-excel-btn').onclick = async () => {
       if (!(await showConfirm({ title: 'Export to Excel (.csv)?', message: 'Downloads a plaintext CSV containing passwords. Keep it safe.', confirmText: 'Download CSV' }))) return;
-      const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-      const [servers, dbL] = await Promise.all([sbRest('/servers?select=*&order=name.asc'), sbRest('/server_logins?select=*')]);
-      const lines = [['Label Name','OS','OS Version','Server Name','OS Port','Engine','Host / IP','DB Port','Instance Name','Server Version','Default Database','Environment','Server Notes','Login Username','Login Password','Login Host','Auth Type','Login Notes'].map(csvCell).join(',')];
-      for (const s of servers) {
-        const base = [s.label_name, s.os_name, s.os_version, s.name, s.os_port, s.engine.toUpperCase(), s.host, s.port, s.instance_name, s.server_version, s.database_name, s.environment.toUpperCase(), s.notes];
-        const ls = dbL.filter((x) => x.server_id === s.id);
-        if (!ls.length) lines.push([...base, '', '', '', '', ''].map(csvCell).join(','));
-        for (const l of ls) lines.push([...base, l.username, l.password_enc ? await decryptText(l.password_enc) : '', l.host, l.auth_type, l.notes].map(csvCell).join(','));
+      const btn = $('backup-excel-btn');
+      btn.disabled = true;
+      try {
+        const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+        const [servers, dbL] = await Promise.all([sbRest('/servers?select=*&order=name.asc'), sbRest('/server_logins?select=*')]);
+        const lines = [['Label Name','OS','OS Version','Server Name','OS Port','Engine','Host / IP','DB Port','Instance Name','Server Version','Default Database','Environment','Server Notes','Login Username','Login Password','Login Host','Auth Type','Login Notes'].map(csvCell).join(',')];
+        for (const s of (servers || [])) {
+          const base = [s.label_name, s.os_name, s.os_version, s.name, s.os_port, s.engine.toUpperCase(), s.host, s.port, s.instance_name, s.server_version, s.database_name, s.environment.toUpperCase(), s.notes];
+          const ls = (dbL || []).filter((x) => x.server_id === s.id);
+          if (!ls.length) lines.push([...base, '', '', '', '', ''].map(csvCell).join(','));
+          for (const l of ls) {
+            let plain = '';
+            if (l.password_enc) {
+              try { plain = await decryptText(l.password_enc); }
+              catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
+            }
+            lines.push([...base, l.username, plain, l.host, l.auth_type, l.notes].map(csvCell).join(','));
+          }
+        }
+        const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'dbvault-export.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        logAudit('EXCEL_EXPORT', 'backup', '', `${(servers || []).length} server(s)`);
+        showToast('Excel CSV exported');
+      } catch (err) {
+        showToast((err && err.message) ? err.message : 'Excel export failed');
+      } finally {
+        btn.disabled = false;
       }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'dbvault-export.csv'; a.click();
-      logAudit('EXCEL_EXPORT', 'backup', '', `${servers.length} server(s)`);
-      showToast('Excel CSV exported');
     };
 
     // Restore saved session if present
