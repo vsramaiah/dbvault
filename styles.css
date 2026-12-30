@@ -637,11 +637,28 @@ input:focus, textarea:focus, .select-input:focus {
 }
 
 .server-grid.compact .server-card {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 260px;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
+  gap: 16px;
+  padding: 10px 14px 10px 18px;
   border-radius: 11px;
+}
+.server-grid.compact .sc-footer {
+  justify-content: flex-end;
+  gap: 12px;
+}
+@media (max-width: 820px) {
+  .server-grid.compact .server-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .server-grid.compact .sc-footer {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
 .sc-top {

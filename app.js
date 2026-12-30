@@ -922,6 +922,15 @@
             notes: r.querySelector('.sf-login-notes').value.trim()
           })).filter((l) => l.username && l.password)
         : [];
+      const seenInline = new Set();
+      for (const l of inlineLogins) {
+        const key = l.username.toLowerCase();
+        if (seenInline.has(key)) {
+          showToast(`Duplicate server username "${l.username}" is not allowed.`);
+          return;
+        }
+        seenInline.add(key);
+      }
       const body = {
         label_name: $('sf-label-name').value.trim(), os_name: $('sf-os-name').value.trim(),
         os_version: $('sf-os-version').value.trim(), name: $('sf-name').value.trim(),
@@ -1008,6 +1017,15 @@
       const id = $('olf-id').value;
       const serverId = $('olf-server-id').value;
       const rows = Array.from(document.querySelectorAll('#olf-rows .login-entry-row'));
+      const seenOs = new Set(state.activeOsLogins.filter((o) => o.id !== id).map((o) => String(o.username || '').trim().toLowerCase()));
+      for (const r of rows) {
+        const u = r.querySelector('.olf-user').value.trim();
+        if (seenOs.has(u.toLowerCase())) {
+          showToast(`Duplicate server username "${u}" is not allowed.`);
+          return;
+        }
+        seenOs.add(u.toLowerCase());
+      }
       try {
         for (const r of rows) {
           const username = r.querySelector('.olf-user').value.trim();
@@ -1036,6 +1054,15 @@
       const id = $('lf-id').value;
       const serverId = $('lf-server-id').value;
       const rows = Array.from(document.querySelectorAll('#lf-rows .login-entry-row'));
+      const seenDb = new Set(state.activeLogins.filter((l) => l.id !== id).map((l) => String(l.username || '').trim().toLowerCase()));
+      for (const r of rows) {
+        const u = r.querySelector('.lf-user').value.trim();
+        if (seenDb.has(u.toLowerCase())) {
+          showToast(`Duplicate database username "${u}" is not allowed.`);
+          return;
+        }
+        seenDb.add(u.toLowerCase());
+      }
       try {
         for (const r of rows) {
           const username = r.querySelector('.lf-user').value.trim();
@@ -1318,9 +1345,12 @@
 
         const xlsxBytes = window.DBVaultXlsx.createXlsxBytes(sheets);
         const url = URL.createObjectURL(new Blob([xlsxBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'dbvault-export.xlsx';
+          const d = new Date();
+          const p = (n) => String(n).padStart(2, '0');
+          const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `dbvault-export-${stamp}.xlsx`;
         document.body.appendChild(a);
         a.click();
         a.remove();
