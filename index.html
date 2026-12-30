@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=2" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=1" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <!-- AUTH SCREEN (Sign In / Sign Up) -->
@@ -129,6 +129,13 @@
     <main class="app-main">
       <!-- TAB 1: SERVERS -->
       <section id="tab-servers" class="tab-panel active" aria-label="Database servers">
+        <div id="stats-strip" class="stats-strip" aria-label="Server summary">
+          <button type="button" class="stat-pill active" data-stat="all"><span>Total</span><span id="stat-total" class="stat-pill-num">0</span></button>
+          <button type="button" class="stat-pill stat-active" data-stat="active"><span>Active</span><span id="stat-active" class="stat-pill-num">0</span></button>
+          <button type="button" class="stat-pill stat-prod" data-stat="prod"><span>PROD</span><span id="stat-prod" class="stat-pill-num">0</span></button>
+          <button type="button" class="stat-pill stat-inactive" data-stat="inactive"><span>Inactive</span><span id="stat-inactive" class="stat-pill-num">0</span></button>
+        </div>
+
         <div class="toolbar-top">
           <div class="search-box">
             <span class="icon-inline" data-icon="search" aria-hidden="true"></span>
@@ -164,15 +171,21 @@
               <option value="dev">DEV</option>
               <option value="dr">DR</option>
             </select>
-          </div>
-        </div>
 
-        <div class="vault-meta-row">
-          <div id="server-count" class="vault-count">0 servers</div>
-          <button id="compact-toggle-btn" type="button" class="compact-toggle-btn" aria-pressed="false">
-            <span class="icon-inline" data-icon="compactList" aria-hidden="true"></span>
-            <span id="compact-toggle-label">Compact</span>
-          </button>
+            <select id="status-filter" class="select-input filter-select" aria-label="Filter by status">
+              <option value="all">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <div class="vault-meta-row" style="margin:0;gap:10px">
+            <div id="server-count" class="vault-count">0 servers</div>
+            <button id="compact-toggle-btn" type="button" class="compact-toggle-btn" aria-pressed="false">
+              <span class="icon-inline" data-icon="compactList" aria-hidden="true"></span>
+              <span id="compact-toggle-label">Compact</span>
+            </button>
+          </div>
         </div>
 
         <div id="server-list" class="server-grid"></div>
@@ -267,7 +280,7 @@
               <button id="backup-export-btn" type="button" class="btn btn-primary">Export Backup</button>
               <button id="backup-import-btn" type="button" class="btn btn-dark">Import Backup</button>
             </div>
-            <button id="backup-excel-btn" type="button" class="btn btn-outline btn-block" style="margin-top:10px">Export to Excel (.csv)</button>
+            <button id="backup-excel-btn" type="button" class="btn btn-outline btn-block" style="margin-top:10px">Export to Excel</button>
             <input id="backup-file-input" type="file" accept=".dbvault,.json" class="hidden" />
           </div>
 
@@ -342,12 +355,14 @@
             <div class="sd-title-row">
               <h2 id="sd-title" class="sd-title">Server</h2>
               <span id="sd-env-badge" class="sd-env-pill">DEV</span>
+              <span id="sd-status-badge" class="sd-status-pill status-active">ACTIVE</span>
             </div>
             <div id="sd-host-label" class="sd-endpoint">host:3306</div>
           </div>
         </div>
         <div class="sd-header-actions">
           <button id="sd-pin-btn" type="button" class="sd-hdr-icon-btn sd-writer-only" aria-label="Pin server" title="Favorite / Pin to top"></button>
+          <button id="sd-dup-btn" type="button" class="sd-hdr-icon-btn sd-writer-only" data-icon="duplicate" aria-label="Duplicate server" title="Duplicate server"></button>
           <button id="sd-edit-btn" type="button" class="sd-hdr-icon-btn sd-writer-only" data-icon="edit" aria-label="Edit server" title="Edit server"></button>
           <button id="sd-delete-btn" type="button" class="sd-hdr-icon-btn sd-hdr-danger sd-writer-only" data-icon="trash" aria-label="Delete server" title="Delete server"></button>
           <button id="sd-close-btn" type="button" class="sd-hdr-icon-btn" aria-label="Close" title="Close">&times;</button>
@@ -372,98 +387,142 @@
     </div>
   </div>
 
-  <!-- ADD / EDIT SERVER MODAL -->
+  <!-- ADD / EDIT SERVER MODAL (Redesigned 3-section layout) -->
   <div id="server-form-modal" class="modal modal-center hidden" role="dialog" aria-modal="true" aria-labelledby="sf-title">
     <div class="modal-backdrop" id="sf-backdrop"></div>
-    <div class="confirm-card modal-form-card">
-      <div class="modal-header" style="margin-bottom:14px">
-        <h3 id="sf-title" class="confirm-title" style="margin:0">Add Database Server</h3>
-        <button id="sf-close-btn" type="button" class="icon-btn" aria-label="Close">&times;</button>
+    <div class="confirm-card sf-modal-card">
+      <div class="sf-header-bar">
+        <div class="sf-header-left">
+          <span class="sf-header-icon" data-icon="server" aria-hidden="true"></span>
+          <div>
+            <h3 id="sf-title" class="sf-header-title">Add Database Server</h3>
+            <div class="sf-header-sub">Encrypted with AES-256-GCM before saving</div>
+          </div>
+        </div>
+        <button id="sf-close-btn" type="button" class="sd-hdr-icon-btn" aria-label="Close">&times;</button>
       </div>
+
       <form id="server-form" autocomplete="off">
         <input type="hidden" id="sf-id" value="" />
-        <div class="form-grid-2">
-          <div class="field-group">
-            <label class="field-label" for="sf-label-name">Label Name</label>
-            <input id="sf-label-name" type="text" placeholder="e.g. Core Billing Primary" />
+        <div class="sf-body">
+          <!-- Section 1: Server & OS Identity -->
+          <div class="sf-section">
+            <div class="sf-section-head">
+              <span class="sf-section-title"><span class="icon-inline" data-icon="server"></span>Server &amp; OS Identity</span>
+            </div>
+            <div class="sf-grid-3">
+              <div class="field-group">
+                <label class="field-label" for="sf-label-name">Label Name</label>
+                <input id="sf-label-name" type="text" placeholder="e.g. Core Billing Primary" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-name">Server Name <span class="sf-req">*</span></label>
+                <input id="sf-name" type="text" placeholder="e.g. Prod ERP Primary" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-env">Environment <span class="sf-req">*</span></label>
+                <select id="sf-env" class="select-input" required>
+                  <option value="prod">PROD (Production)</option>
+                  <option value="uat">UAT / Staging</option>
+                  <option value="testing">Testing / QA</option>
+                  <option value="dev">DEV (Development)</option>
+                  <option value="dr">DR (Disaster Recovery)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-os-name">OS <span class="sf-req">*</span></label>
+                <input id="sf-os-name" type="text" list="os-options" placeholder="e.g. Windows Server, RHEL, Ubuntu" required />
+                <datalist id="os-options">
+                  <option value="Windows Server"></option>
+                  <option value="RHEL"></option>
+                  <option value="Ubuntu"></option>
+                  <option value="CentOS"></option>
+                  <option value="Oracle Linux"></option>
+                  <option value="AIX"></option>
+                  <option value="Debian"></option>
+                </datalist>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-os-version">OS Version <span class="sf-req">*</span></label>
+                <input id="sf-os-version" type="text" class="num" placeholder="e.g. 2022, 9.4, 22.04 LTS" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-os-port">OS Port</label>
+                <input id="sf-os-port" type="text" class="num" placeholder="e.g. 22 (SSH) / 3389 (RDP)" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-status">Status <span class="sf-req">*</span></label>
+                <select id="sf-status" class="select-input" required>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
           </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-os-name">OS *</label>
-            <input id="sf-os-name" type="text" list="os-options" placeholder="e.g. Windows Server, RHEL, Ubuntu" required />
-            <datalist id="os-options">
-              <option value="Windows Server"></option>
-              <option value="RHEL"></option>
-              <option value="Ubuntu"></option>
-              <option value="CentOS"></option>
-              <option value="Oracle Linux"></option>
-              <option value="AIX"></option>
-              <option value="Debian"></option>
-            </datalist>
+
+          <!-- Section 2: Server Credentials (inline multi-login on Add) -->
+          <div id="sf-creds-section" class="sf-section">
+            <div class="sf-section-head">
+              <span class="sf-section-title"><span class="icon-inline" data-icon="key"></span>Server Credentials</span>
+              <button id="sf-add-login-btn" type="button" class="sd-card-add-btn">+ Add Login</button>
+            </div>
+            <div id="sf-inline-logins" class="sf-inline-login-list"></div>
           </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-os-version">OS Version *</label>
-            <input id="sf-os-version" type="text" class="num" placeholder="e.g. 2022, 9.4, 22.04 LTS" required />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-name">Server Name *</label>
-            <input id="sf-name" type="text" placeholder="e.g. Prod ERP Primary" required />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-os-port">OS Port</label>
-            <input id="sf-os-port" type="text" class="num" placeholder="e.g. 22 (SSH) / 3389 (RDP)" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-engine">Engine *</label>
-            <select id="sf-engine" class="select-input" required>
-              <option value="mssql">MSSQL (SQL Server)</option>
-              <option value="mysql">MySQL</option>
-              <option value="mariadb">MariaDB</option>
-              <option value="postgres">PostgreSQL</option>
-              <option value="oracle">Oracle</option>
-              <option value="iris">InterSystems IRIS</option>
-              <option value="mongodb">MongoDB</option>
-              <option value="redis">Redis</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-host">Host / IP *</label>
-            <input id="sf-host" type="text" class="num" placeholder="e.g. 10.20.1.50 or db.internal" required />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-port">DB Port</label>
-            <input id="sf-port" type="text" class="num" placeholder="1433" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-instance">Instance Name</label>
-            <input id="sf-instance" type="text" placeholder="e.g. MSSQLSERVER, ORCL, USER" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-server-version">Server Version</label>
-            <input id="sf-server-version" type="text" class="num" placeholder="e.g. 2022, 8.0.36, 16.2, 19c" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-database">Default Database</label>
-            <input id="sf-database" type="text" placeholder="e.g. master, erp_prod" />
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="sf-env">Environment *</label>
-            <select id="sf-env" class="select-input" required>
-              <option value="prod">PROD (Production)</option>
-              <option value="uat">UAT / Staging</option>
-              <option value="testing">Testing / QA</option>
-              <option value="dev">DEV (Development)</option>
-              <option value="dr">DR (Disaster Recovery)</option>
-            </select>
+
+          <!-- Section 3: Database Connection -->
+          <div class="sf-section">
+            <div class="sf-section-head">
+              <span class="sf-section-title"><span class="icon-inline" data-icon="database"></span>Database Connection</span>
+            </div>
+            <div class="sf-grid-3">
+              <div class="field-group">
+                <label class="field-label" for="sf-engine">Engine <span class="sf-req">*</span></label>
+                <select id="sf-engine" class="select-input" required>
+                  <option value="mssql">MSSQL (SQL Server)</option>
+                  <option value="mysql">MySQL</option>
+                  <option value="mariadb">MariaDB</option>
+                  <option value="postgres">PostgreSQL</option>
+                  <option value="oracle">Oracle</option>
+                  <option value="iris">InterSystems IRIS</option>
+                  <option value="mongodb">MongoDB</option>
+                  <option value="redis">Redis</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-server-version">Server Version</label>
+                <input id="sf-server-version" type="text" class="num" placeholder="e.g. 2022, 8.0.36, 16.2, 19c" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-port">DB Port</label>
+                <input id="sf-port" type="text" class="num" placeholder="1433" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-host">Host / IP <span class="sf-req">*</span></label>
+                <input id="sf-host" type="text" class="num" placeholder="e.g. 10.20.1.50 or db.internal" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-instance">Instance Name</label>
+                <input id="sf-instance" type="text" placeholder="e.g. MSSQLSERVER, ORCL, USER" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="sf-database">Default Database</label>
+                <input id="sf-database" type="text" placeholder="e.g. master, erp_prod" />
+              </div>
+            </div>
+            <div class="field-group" style="margin-top:12px">
+              <label class="field-label" for="sf-notes">Notes</label>
+              <input id="sf-notes" type="text" placeholder="Backup schedule, AlwaysOn listener, maintenance window, etc." />
+            </div>
           </div>
         </div>
-        <div class="field-group">
-          <label class="field-label" for="sf-notes">Notes</label>
-          <textarea id="sf-notes" placeholder="Backup schedule, AlwaysOn listener, maintenance window, etc."></textarea>
-        </div>
-        <div class="confirm-actions">
-          <button id="sf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
-          <button id="sf-save-btn" type="submit" class="btn btn-primary">Save Server</button>
+
+        <div class="sf-footer">
+          <span class="sf-footer-hint">Fields marked <span class="sf-req">*</span> are required</span>
+          <div class="confirm-actions" style="margin:0">
+            <button id="sf-cancel-btn" type="button" class="btn btn-outline">Cancel</button>
+            <button id="sf-save-btn" type="submit" class="btn btn-primary">Save Server</button>
+          </div>
         </div>
       </form>
     </div>
@@ -619,7 +678,8 @@
   </div>
 
   <script src="./config.js?v=2"></script>
-  <script src="./icons.js?v=1"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./icons.js?v=2"></script>
+  <script src="./xlsx.js?v=2"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>

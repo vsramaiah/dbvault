@@ -37,6 +37,7 @@
     activeLogins: [],
     filterEngine: 'all',
     filterEnv: 'all',
+    filterStatus: 'all',
     search: '',
     compactView: localStorage.getItem('dbvault_compact') === '1',
     clipboardTimer: null,
@@ -57,6 +58,34 @@
     if (Number.isNaN(d.getTime())) return String(iso);
     const p = (n) => String(n).padStart(2, '0');
     return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}, ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
+  function pwAgeBadgeHtml(isoDate) {
+    if (!isoDate) return '';
+    const d = new Date(isoDate);
+    if (Number.isNaN(d.getTime())) return '';
+    const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / (24 * 60 * 60 * 1000)));
+    const label = days === 0 ? 'Updated today' : `Updated ${days}d ago`;
+    return `<span class="pw-age-pill${days >= 90 ? ' stale' : ''}" title="Last updated ${escapeHtml(formatDateTime24(isoDate))}">${label}</span>`;
+  }
+
+  function updateStatsStrip() {
+    const total = state.servers.length;
+    const active = state.servers.filter((s) => (s.status || 'active') !== 'inactive').length;
+    const inactive = total - active;
+    const prod = state.servers.filter((s) => s.environment === 'prod').length;
+    if ($('stat-total')) $('stat-total').textContent = String(total);
+    if ($('stat-active')) $('stat-active').textContent = String(active);
+    if ($('stat-prod')) $('stat-prod').textContent = String(prod);
+    if ($('stat-inactive')) $('stat-inactive').textContent = String(inactive);
+
+    let key = 'all';
+    if (state.filterStatus === 'active' && state.filterEnv === 'all') key = 'active';
+    else if (state.filterStatus === 'inactive' && state.filterEnv === 'all') key = 'inactive';
+    else if (state.filterEnv === 'prod' && state.filterStatus === 'all') key = 'prod';
+    document.querySelectorAll('#stats-strip .stat-pill').forEach((p) => {
+      p.classList.toggle('active', p.dataset.stat === key);
+    });
   }
 
   function b64(bytes) {
@@ -391,10 +420,13 @@
   }
 
   function renderServers() {
+    updateStatsStrip();
     const q = state.search.trim().toLowerCase();
     const filtered = state.servers.filter((s) => {
+      const st = s.status === 'inactive' ? 'inactive' : 'active';
       if (state.filterEngine !== 'all' && s.engine !== state.filterEngine) return false;
       if (state.filterEnv !== 'all' && s.environment !== state.filterEnv) return false;
+      if (state.filterStatus !== 'all' && st !== state.filterStatus) return false;
       if (!q) return true;
       return [s.label_name, s.name, s.engine, s.environment, s.host, s.port, s.instance_name, s.server_version, s.database_name, s.os_name, s.os_version, s.notes]
         .join(' ').toLowerCase().includes(q);
@@ -411,14 +443,16 @@
     }
 
     list.innerHTML = filtered.map((s) => {
+      const st = s.status === 'inactive' ? 'inactive' : 'active';
       const ep = `${s.host}${s.port ? `:${s.port}` : ''}`;
       const cnt = state.loginCounts[s.id] || 0;
       return `
-        <button type="button" class="server-card" data-id="${escapeHtml(s.id)}">
+        <button type="button" class="server-card ${st === 'inactive' ? 'is-inactive' : ''}" data-id="${escapeHtml(s.id)}">
           <div class="sc-top">
             <div class="sc-badges">
               <span class="engine-badge" data-engine="${escapeHtml(s.engine)}">${escapeHtml(ENGINE_LABELS[s.engine] || s.engine)}</span>
               <span class="env-badge env-${escapeHtml(s.environment)}">${escapeHtml(ENV_LABELS[s.environment] || s.environment)}</span>
+              <span class="status-badge status-${st}">${st === 'inactive' ? 'Inactive' : 'Active'}</span>
             </div>
             ${s.pinned ? `<span class="pin-indicator">${Icons.starFilled}</span>` : ''}
           </div>
@@ -464,7 +498,13 @@
     const s = state.activeServer;
     const writable = canWriteServer(s.id);
     $('sd-engine-badge').textContent = (ENGINE_LABELS[s.engine] || s.engine).toUpperCase();
+    const st = s.status === 'inactive' ? 'inactive' : 'active';
     $('sd-env-badge').textContent = (ENV_LABELS[s.environment] || s.environment).toUpperCase();
+    const stBadge = $('sd-status-badge');
+    if (stBadge) {
+      stBadge.textContent = st === 'inactive' ? 'INACTIVE' : 'ACTIVE';
+      stBadge.className = `sd-status-pill status-${st}`;
+    }
     $('sd-title').textContent = s.name;
     $('sd-host-label').textContent = `${s.host}${s.port ? `:${s.port}` : ''}`;
     $('sd-pin-btn').classList.toggle('pinned', s.pinned);
@@ -474,7 +514,10 @@
     const osHtml = state.activeOsLogins.length ? state.activeOsLogins.map((o) => `
       <div class="sd-os-cred-item">
         <div class="sd-os-cred-top">
-          <span class="sd-os-cred-user num">${escapeHtml(o.username)}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">
+            <span class="sd-os-cred-user num">${escapeHtml(o.username)}</span>
+            ${pwAgeBadgeHtml(o.updated_at || o.created_at)}
+          </div>
           <div class="detail-actions">
             <button type="button" class="mini-icon-btn" data-copy-meta="${escapeHtml(o.username)}" title="Copy">${Icons.copy}</button>
             ${writable ? `<button type="button" class="mini-icon-btn" data-edit-os="${escapeHtml(o.id)}" title="Edit">${Icons.edit}</button><button type="button" class="mini-icon-btn" data-del-os="${escapeHtml(o.id)}" title="Delete">${Icons.trash}</button>` : ''}
@@ -551,7 +594,7 @@
     listEl.innerHTML = state.activeLogins.map((l) => `
       <div class="login-card">
         <div class="login-card-top">
-          <div><div class="login-label">${escapeHtml(l.username)}</div><div class="login-badges"><span class="tag-pill">${escapeHtml(l.auth_type || 'SQL Auth')}</span></div></div>
+          <div><div class="login-label">${escapeHtml(l.username)}</div><div class="login-badges"><span class="tag-pill">${escapeHtml(l.auth_type || 'SQL Auth')}</span>${pwAgeBadgeHtml(l.updated_at || l.created_at)}</div></div>
           ${writable ? `<div class="detail-actions"><button type="button" class="mini-icon-btn" data-edit-l="${escapeHtml(l.id)}" title="Edit">${Icons.edit}</button><button type="button" class="mini-icon-btn" data-del-l="${escapeHtml(l.id)}" title="Delete">${Icons.trash}</button></div>` : ''}
         </div>
         <div class="login-kv-grid">
@@ -593,14 +636,65 @@
   }
 
   // ---------- Forms ----------
+  function appendInlineServerLoginRow() {
+    const container = $('sf-inline-logins');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'sf-inline-login-card';
+    row.innerHTML = `
+      <div class="sf-inline-login-head">
+        <span class="sf-inline-login-tag">Server Login</span>
+        <button type="button" class="icon-btn sf-rm-login danger-hover" aria-label="Remove login" title="Remove">&times;</button>
+      </div>
+      <div class="sf-inline-login-grid">
+        <div class="field-group">
+          <label class="field-label">Username</label>
+          <input type="text" class="num sf-login-user" placeholder="e.g. sa, adminuser, root" />
+        </div>
+        <div class="field-group">
+          <label class="field-label">Password</label>
+          <div class="input-with-action">
+            <input type="password" class="sf-login-pw" placeholder="Enter server password" autocomplete="new-password" />
+            <button type="button" class="icon-btn sf-login-toggle" aria-label="Show password">${Icons.eye}</button>
+            <button type="button" class="icon-btn sf-login-gen" aria-label="Generate password" title="Generate">${Icons.generate}</button>
+          </div>
+          <div class="pw-strength-meter sf-login-meter" aria-hidden="true">
+            <span class="pw-seg"></span><span class="pw-seg"></span><span class="pw-seg"></span><span class="pw-seg"></span>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Notes</label>
+          <input type="text" class="sf-login-notes" placeholder="e.g. Primary admin, SSH sudo" />
+        </div>
+      </div>
+    `;
+    const pw = row.querySelector('.sf-login-pw');
+    const tg = row.querySelector('.sf-login-toggle');
+    const meter = row.querySelector('.sf-login-meter');
+    tg.addEventListener('click', () => togglePw(pw, tg));
+    pw.addEventListener('input', () => updateStrengthMeter(meter, pw.value));
+    row.querySelector('.sf-login-gen').addEventListener('click', () => {
+      const generated = generatePassword(20);
+      pw.value = generated;
+      pw.type = 'text';
+      tg.innerHTML = Icons.eyeOff;
+      updateStrengthMeter(meter, generated);
+    });
+    row.querySelector('.sf-rm-login').addEventListener('click', () => row.remove());
+    container.appendChild(row);
+    return row;
+  }
+
   function openServerForm(s = null) {
+    const isEdit = Boolean(s);
     $('sf-id').value = s ? s.id : '';
-    $('sf-title').textContent = s ? 'Edit Database Server' : 'Add Database Server';
+    $('sf-title').textContent = isEdit ? 'Edit Database Server' : 'Add Database Server';
     $('sf-label-name').value = s?.label_name || '';
     $('sf-os-name').value = s?.os_name || '';
     $('sf-os-version').value = s?.os_version || '';
     $('sf-name').value = s?.name || '';
     $('sf-os-port').value = s?.os_port || '';
+    $('sf-status').value = s?.status === 'inactive' ? 'inactive' : 'active';
     $('sf-engine').value = s?.engine || 'mssql';
     $('sf-host').value = s?.host || '';
     $('sf-port').value = s?.port || (s ? '' : ENGINE_DEFAULT_PORTS.mssql);
@@ -609,6 +703,15 @@
     $('sf-database').value = s?.database_name || '';
     $('sf-env').value = s?.environment || 'prod';
     $('sf-notes').value = s?.notes || '';
+
+    const credsSection = $('sf-creds-section');
+    const inlineList = $('sf-inline-logins');
+    if (credsSection && inlineList) {
+      inlineList.innerHTML = '';
+      credsSection.classList.toggle('hidden', isEdit);
+      if (!isEdit) appendInlineServerLoginRow();
+    }
+
     $('server-form-modal').classList.remove('hidden');
   }
 
@@ -786,19 +889,43 @@
     $('search-clear-btn').onclick = () => { state.search = ''; $('search-input').value = ''; $('search-clear-btn').classList.add('hidden'); renderServers(); };
     $('engine-filter').onchange = (e) => { state.filterEngine = e.target.value; renderServers(); };
     $('env-filter').onchange = (e) => { state.filterEnv = e.target.value; renderServers(); };
+    $('status-filter').onchange = (e) => { state.filterStatus = e.target.value; renderServers(); };
+    document.querySelectorAll('#stats-strip .stat-pill').forEach((pill) => {
+      pill.onclick = () => {
+        const st = pill.dataset.stat;
+        if (st === 'all') { state.filterEnv = 'all'; state.filterStatus = 'all'; }
+        else if (st === 'active') { state.filterEnv = 'all'; state.filterStatus = 'active'; }
+        else if (st === 'inactive') { state.filterEnv = 'all'; state.filterStatus = 'inactive'; }
+        else if (st === 'prod') { state.filterEnv = 'prod'; state.filterStatus = 'all'; }
+        $('env-filter').value = state.filterEnv;
+        $('status-filter').value = state.filterStatus;
+        renderServers();
+      };
+    });
     $('compact-toggle-btn').onclick = () => { state.compactView = !state.compactView; localStorage.setItem('dbvault_compact', state.compactView ? '1' : '0'); syncCompactUI(); };
 
     // Server modal
     $('add-server-btn').onclick = () => openServerForm(null);
     $('sf-engine').onchange = () => { if (!$('sf-id').value) $('sf-port').value = ENGINE_DEFAULT_PORTS[$('sf-engine').value] || ''; };
     ['sf-close-btn', 'sf-cancel-btn', 'sf-backdrop'].forEach((id) => $(id).onclick = () => $('server-form-modal').classList.add('hidden'));
+    $('sf-add-login-btn')?.addEventListener('click', () => {
+      const row = appendInlineServerLoginRow();
+      row?.querySelector('.sf-login-user')?.focus();
+    });
     $('server-form').onsubmit = async (e) => {
       e.preventDefault();
       const id = $('sf-id').value;
+      const inlineLogins = !id
+        ? Array.from(document.querySelectorAll('#sf-inline-logins .sf-inline-login-card')).map((r) => ({
+            username: r.querySelector('.sf-login-user').value.trim(),
+            password: r.querySelector('.sf-login-pw').value,
+            notes: r.querySelector('.sf-login-notes').value.trim()
+          })).filter((l) => l.username && l.password)
+        : [];
       const body = {
         label_name: $('sf-label-name').value.trim(), os_name: $('sf-os-name').value.trim(),
         os_version: $('sf-os-version').value.trim(), name: $('sf-name').value.trim(),
-        os_port: $('sf-os-port').value.trim(), engine: $('sf-engine').value,
+        os_port: $('sf-os-port').value.trim(), status: $('sf-status').value, engine: $('sf-engine').value,
         host: $('sf-host').value.trim(), port: $('sf-port').value.trim(),
         instance_name: $('sf-instance').value.trim(), server_version: $('sf-server-version').value.trim(),
         database_name: $('sf-database').value.trim(), environment: $('sf-env').value,
@@ -818,6 +945,12 @@
           if (state.profile.role === 'dba' && state.profile.access_scope === 'assigned') {
             await sbRest('/user_server_access', { method: 'POST', body: { user_id: state.profile.id, server_id: created.id, can_write: true } });
           }
+          for (const l of inlineLogins) {
+            await sbRest('/server_os_logins', {
+              method: 'POST',
+              body: { server_id: created.id, username: l.username, password_enc: await encryptText(l.password), notes: l.notes, created_by: state.profile.username, updated_by: state.profile.username }
+            });
+          }
           logAudit('SERVER_CREATE', 'server', created.id, created.name);
           $('server-form-modal').classList.add('hidden');
           await loadServers();
@@ -834,6 +967,28 @@
       await sbRest(`/servers?id=eq.${encodeURIComponent(s.id)}`, { method: 'PATCH', body: { pinned: !s.pinned } });
       s.pinned = !s.pinned; renderServerDetail(); loadServers();
     };
+    $('sd-dup-btn')?.addEventListener('click', () => {
+      const s = state.activeServer;
+      if (!s) return;
+      $('server-detail-modal').classList.add('hidden');
+      openServerForm(null);
+      $('sf-title').textContent = 'Duplicate Database Server';
+      $('sf-label-name').value = s.label_name || '';
+      $('sf-os-name').value = s.os_name || '';
+      $('sf-os-version').value = s.os_version || '';
+      $('sf-name').value = `${s.name} (Copy)`;
+      $('sf-os-port').value = s.os_port || '';
+      $('sf-status').value = s.status === 'inactive' ? 'inactive' : 'active';
+      $('sf-engine').value = s.engine || 'mssql';
+      $('sf-host').value = s.host || '';
+      $('sf-port').value = s.port || '';
+      $('sf-instance').value = s.instance_name || '';
+      $('sf-server-version').value = s.server_version || '';
+      $('sf-database').value = s.database_name || '';
+      $('sf-env').value = s.environment || 'prod';
+      $('sf-notes').value = s.notes || '';
+      $('sf-name').select();
+    });
     $('sd-edit-btn').onclick = () => openServerForm(state.activeServer);
     $('sd-delete-btn').onclick = async () => {
       const s = state.activeServer;
@@ -992,7 +1147,7 @@
               }
               logins.push({ username: l.username, host: l.host || '', password: plain, authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
             }
-            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
+            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, status: s.status === 'inactive' ? 'inactive' : 'active', host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
           }
           const env = await encryptBackup(payload, pw);
           const url = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
@@ -1046,7 +1201,8 @@
             if (sid) {
               skipped++;
             } else {
-              const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name, engine, environment: s.environment || 'prod', host, port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
+              const statusVal = String(s.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
+              const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name, engine, environment: s.environment || 'prod', status: statusVal, host, port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
               sid = res[0].id;
               serverMap.set(key, sid);
               added++;
@@ -1088,36 +1244,89 @@
     };
 
     $('backup-excel-btn').onclick = async () => {
-      if (!(await showConfirm({ title: 'Export to Excel (.csv)?', message: 'Downloads a plaintext CSV containing passwords. Keep it safe.', confirmText: 'Download CSV' }))) return;
+      if (!(await showConfirm({ title: 'Export to Excel (.xlsx)?', message: 'Downloads a native multi-tab Excel workbook (All Servers + separate tab per DB engine) containing plaintext passwords. Keep it safe.', confirmText: 'Download Excel' }))) return;
       const btn = $('backup-excel-btn');
       btn.disabled = true;
       try {
-        const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-        const [servers, dbL] = await Promise.all([sbRest('/servers?select=*&order=name.asc'), sbRest('/server_logins?select=*')]);
-        const lines = [['Label Name','OS','OS Version','Server Name','OS Port','Engine','Host / IP','DB Port','Instance Name','Server Version','Default Database','Environment','Server Notes','Login Username','Login Password','Login Host','Auth Type','Login Notes'].map(csvCell).join(',')];
-        for (const s of (servers || [])) {
-          const base = [s.label_name, s.os_name, s.os_version, s.name, s.os_port, s.engine.toUpperCase(), s.host, s.port, s.instance_name, s.server_version, s.database_name, s.environment.toUpperCase(), s.notes];
-          const ls = (dbL || []).filter((x) => x.server_id === s.id);
-          if (!ls.length) lines.push([...base, '', '', '', '', ''].map(csvCell).join(','));
-          for (const l of ls) {
-            let plain = '';
-            if (l.password_enc) {
-              try { plain = await decryptText(l.password_enc); }
-              catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
-            }
-            lines.push([...base, l.username, plain, l.host, l.auth_type, l.notes].map(csvCell).join(','));
-          }
+        if (!window.DBVaultXlsx || !window.DBVaultXlsx.createXlsxBytes) {
+          throw new Error('Excel exporter module not loaded. Refresh the page.');
         }
-        const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+        const headers = ['Label Name','OS','OS Version','Server Name','OS Port','OS Username','OS Password','Engine','Host / IP','DB Port','Instance Name','Server Version','Default Database','Environment','Status','Server Notes','Login Username','Login Password','Login Host','Auth Type','Login Notes'];
+
+        const [servers, osL, dbL] = await Promise.all([
+          sbRest('/servers?select=*&order=name.asc'),
+          sbRest('/server_os_logins?select=*&order=username.asc'),
+          sbRest('/server_logins?select=*&order=username.asc')
+        ]);
+
+        const buildSections = async (srvList) => {
+          const sections = [];
+          for (const s of srvList) {
+            const srvOs = (osL || []).filter((x) => x.server_id === s.id);
+            const srvDb = (dbL || []).filter((x) => x.server_id === s.id);
+            const rowCount = Math.max(1, srvOs.length, srvDb.length);
+            const rows = [];
+            for (let i = 0; i < rowCount; i++) {
+              const o = srvOs[i] || null;
+              const l = srvDb[i] || null;
+              let osPw = '';
+              if (o?.password_enc) {
+                try { osPw = await decryptText(o.password_enc); }
+                catch { throw new Error(`Could not decrypt server login "${o.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
+              }
+              let dbPw = '';
+              if (l?.password_enc) {
+                try { dbPw = await decryptText(l.password_enc); }
+                catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
+              }
+              rows.push([
+                s.label_name, s.os_name, s.os_version, s.name, s.os_port,
+                o?.username || '', osPw,
+                String(s.engine || '').toUpperCase(), s.host, s.port, s.instance_name, s.server_version, s.database_name,
+                String(s.environment || '').toUpperCase(), String(s.status || 'active').toUpperCase(), s.notes,
+                l?.username || '', dbPw, l?.host || '', l?.auth_type || '', l?.notes || ''
+              ]);
+            }
+            const ep = `${s.host || ''}${s.port ? `:${s.port}` : ''}`;
+            const osInfo = [s.os_name, s.os_version].filter(Boolean).join(' ');
+            const title = [
+              s.name || 'Server',
+              String(s.engine || '').toUpperCase(),
+              String(s.environment || '').toUpperCase(),
+              String(s.status || 'active').toUpperCase(),
+              ep,
+              osInfo,
+              `(${srvOs.length} Server Login${srvOs.length === 1 ? '' : 's'} · ${srvDb.length} DB Login${srvDb.length === 1 ? '' : 's'})`
+            ].filter(Boolean).join('  ·  ');
+            sections.push({ title, rows });
+          }
+          return sections;
+        };
+
+        const byEngine = new Map();
+        for (const s of (servers || [])) {
+          const eng = String(s.engine || 'other').toUpperCase();
+          const arr = byEngine.get(eng) || [];
+          arr.push(s);
+          byEngine.set(eng, arr);
+        }
+
+        const sheets = [{ name: 'All Servers', headers, sections: await buildSections(servers || []) }];
+        for (const [eng, list] of Array.from(byEngine.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+          sheets.push({ name: eng, headers, sections: await buildSections(list) });
+        }
+
+        const xlsxBytes = window.DBVaultXlsx.createXlsxBytes(sheets);
+        const url = URL.createObjectURL(new Blob([xlsxBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'dbvault-export.csv';
+        a.download = 'dbvault-export.xlsx';
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        logAudit('EXCEL_EXPORT', 'backup', '', `${(servers || []).length} server(s)`);
-        showToast('Excel CSV exported');
+        logAudit('EXCEL_EXPORT', 'backup', '', `${(servers || []).length} server(s)`, `${byEngine.size} engine tab(s)`);
+        showToast('Excel workbook exported (.xlsx)');
       } catch (err) {
         showToast((err && err.message) ? err.message : 'Excel export failed');
       } finally {
