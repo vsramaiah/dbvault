@@ -961,42 +961,104 @@
     $('backup-pw-form').onsubmit = async (e) => {
       e.preventDefault();
       const pw = $('bpw-password').value;
+      const submitBtn = $('bpw-submit-btn');
+      if (submitBtn.disabled) return;
+      $('bpw-error').classList.add('hidden');
+
       if (backupMode === 'export') {
         if (pw !== $('bpw-confirm').value) { $('bpw-error').textContent = 'Passwords do not match.'; $('bpw-error').classList.remove('hidden'); return; }
-        const [servers, osL, dbL] = await Promise.all([sbRest('/servers?select=*'), sbRest('/server_os_logins?select=*'), sbRest('/server_logins?select=*')]);
-        const payload = { servers: [] };
-        for (const s of servers) {
-          const osLogins = [];
-          for (const o of osL.filter((x) => x.server_id === s.id)) osLogins.push({ username: o.username, password: o.password_enc ? await decryptText(o.password_enc) : '', notes: o.notes || '' });
-          const logins = [];
-          for (const l of dbL.filter((x) => x.server_id === s.id)) logins.push({ username: l.username, host: l.host || '', password: l.password_enc ? await decryptText(l.password_enc) : '', authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
-          payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
+        submitBtn.disabled = true;
+        try {
+          const [servers, osL, dbL] = await Promise.all([sbRest('/servers?select=*'), sbRest('/server_os_logins?select=*'), sbRest('/server_logins?select=*')]);
+          const payload = { servers: [] };
+          for (const s of servers) {
+            const osLogins = [];
+            for (const o of osL.filter((x) => x.server_id === s.id)) osLogins.push({ username: o.username, password: o.password_enc ? await decryptText(o.password_enc) : '', notes: o.notes || '' });
+            const logins = [];
+            for (const l of dbL.filter((x) => x.server_id === s.id)) logins.push({ username: l.username, host: l.host || '', password: l.password_enc ? await decryptText(l.password_enc) : '', authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
+            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
+          }
+          const env = await encryptBackup(payload, pw);
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
+          a.download = `dbvault-backup.dbvault`; a.click();
+          logAudit('BACKUP_EXPORT', 'backup', '', `${servers.length} server(s)`);
+          $('backup-pw-modal').classList.add('hidden');
+          showToast('Backup exported');
+        } catch (err) {
+          $('bpw-error').textContent = err.message || 'Export failed';
+          $('bpw-error').classList.remove('hidden');
+        } finally {
+          submitBtn.disabled = false;
         }
-        const env = await encryptBackup(payload, pw);
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
-        a.download = `dbvault-backup.dbvault`; a.click();
-        logAudit('BACKUP_EXPORT', 'backup', '', `${servers.length} server(s)`);
-        $('backup-pw-modal').classList.add('hidden');
-        showToast('Backup exported');
       } else {
+        submitBtn.disabled = true;
         try {
           const decObj = await decryptBackup(pendingEnv, pw);
-          let added = 0;
-          for (const s of (decObj.servers || [])) {
-            const exists = state.servers.find((x) => x.name.toLowerCase() === String(s.name).toLowerCase() && x.host.toLowerCase() === String(s.host).toLowerCase());
-            if (exists) continue;
-            const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name: s.name, engine: s.engine || 'other', environment: s.environment || 'prod', host: s.host, port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
-            const sid = res[0].id;
-            if (s.osPassword) await sbRest('/server_os_logins', { method: 'POST', body: { server_id: sid, username: s.osUsername || 'admin', password_enc: await encryptText(s.osPassword), notes: '' } });
-            for (const o of (s.osLogins || [])) await sbRest('/server_os_logins', { method: 'POST', body: { server_id: sid, username: o.username, password_enc: o.password ? await encryptText(o.password) : '', notes: o.notes || '' } });
-            for (const l of (s.logins || [])) await sbRest('/server_logins', { method: 'POST', body: { server_id: sid, username: l.username, host: l.host || '', auth_type: l.authType || 'SQL Auth', password_enc: l.password ? await encryptText(l.password) : '', notes: l.notes || '' } });
-            added++;
+          const [existingServers, existingOs, existingDb] = await Promise.all([
+            sbRest('/servers?select=id,name,host,engine'),
+            sbRest('/server_os_logins?select=server_id,username'),
+            sbRest('/server_logins?select=server_id,username,host')
+          ]);
+          const srvKey = (name, host, engine) => `${String(name || '').trim().toLowerCase()}|${String(host || '').trim().toLowerCase()}|${String(engine || 'other').trim().toLowerCase()}`;
+          const serverMap = new Map();
+          for (const es of (existingServers || [])) {
+            serverMap.set(srvKey(es.name, es.host, es.engine), es.id);
           }
-          logAudit('BACKUP_IMPORT', 'backup', '', `${added} added`);
+          const osKeySet = new Set((existingOs || []).map((o) => `${o.server_id}|${String(o.username || '').trim().toLowerCase()}`));
+          const dbKeySet = new Set((existingDb || []).map((l) => `${l.server_id}|${String(l.username || '').trim().toLowerCase()}|${String(l.host || '').trim().toLowerCase()}`));
+
+          let added = 0;
+          let skipped = 0;
+          let loginsAdded = 0;
+          for (const s of (decObj.servers || [])) {
+            const name = String(s.name || '').trim();
+            const host = String(s.host || '').trim();
+            const engine = String(s.engine || 'other').trim().toLowerCase();
+            if (!name || !host) continue;
+            const key = srvKey(name, host, engine);
+            let sid = serverMap.get(key);
+            if (sid) {
+              skipped++;
+            } else {
+              const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name, engine, environment: s.environment || 'prod', host, port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
+              sid = res[0].id;
+              serverMap.set(key, sid);
+              added++;
+            }
+            if (s.osPassword) {
+              const ok = `${sid}|${String(s.osUsername || 'admin').trim().toLowerCase()}`;
+              if (!osKeySet.has(ok)) {
+                await sbRest('/server_os_logins', { method: 'POST', body: { server_id: sid, username: s.osUsername || 'admin', password_enc: await encryptText(s.osPassword), notes: '' } });
+                osKeySet.add(ok);
+                loginsAdded++;
+              }
+            }
+            for (const o of (s.osLogins || [])) {
+              const ok = `${sid}|${String(o.username || '').trim().toLowerCase()}`;
+              if (!o.username || osKeySet.has(ok)) continue;
+              await sbRest('/server_os_logins', { method: 'POST', body: { server_id: sid, username: o.username, password_enc: o.password ? await encryptText(o.password) : '', notes: o.notes || '' } });
+              osKeySet.add(ok);
+              loginsAdded++;
+            }
+            for (const l of (s.logins || [])) {
+              const dk = `${sid}|${String(l.username || '').trim().toLowerCase()}|${String(l.host || '').trim().toLowerCase()}`;
+              if (!l.username || dbKeySet.has(dk)) continue;
+              await sbRest('/server_logins', { method: 'POST', body: { server_id: sid, username: l.username, host: l.host || '', auth_type: l.authType || 'SQL Auth', password_enc: l.password ? await encryptText(l.password) : '', notes: l.notes || '' } });
+              dbKeySet.add(dk);
+              loginsAdded++;
+            }
+          }
+          logAudit('BACKUP_IMPORT', 'backup', '', `${added} added`, `Skipped ${skipped}, added ${loginsAdded} login(s)`);
           $('backup-pw-modal').classList.add('hidden');
-          await loadServers(); showToast(`Imported ${added} server(s)`);
-        } catch (err) { $('bpw-error').textContent = err.message || 'Wrong password or invalid backup'; $('bpw-error').classList.remove('hidden'); }
+          await loadServers();
+          showToast(`Imported: ${added} server(s), ${loginsAdded} login(s) (${skipped} skipped)`);
+        } catch (err) {
+          $('bpw-error').textContent = err.message || 'Wrong password or invalid backup';
+          $('bpw-error').classList.remove('hidden');
+        } finally {
+          submitBtn.disabled = false;
+        }
       }
     };
 
