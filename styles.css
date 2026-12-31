@@ -578,12 +578,12 @@ input:focus, textarea:focus, .select-input:focus {
   transition: filter 0.12s ease;
 }
 .env-group-header:hover { filter: brightness(0.98); }
-.env-group-header.env-hdr-prod { background: rgba(201, 59, 75, 0.08); }
+.env-group-header.env-hdr-prod { background: rgba(185, 28, 28, 0.10); }
 .env-group-header.env-hdr-uat { background: rgba(245, 166, 35, 0.12); }
 .env-group-header.env-hdr-testing { background: rgba(108, 76, 184, 0.09); }
 .env-group-header.env-hdr-dev { background: rgba(133, 206, 209, 0.2); }
-.env-group-header.env-hdr-dr { background: rgba(57, 70, 113, 0.08); }
-.env-group-header.env-hdr-other { background: rgba(100, 116, 139, 0.1); }
+.env-group-header.env-hdr-dr { background: rgba(29, 78, 216, 0.09); }
+.env-group-header.env-hdr-other { background: rgba(87, 83, 78, 0.10); }
 
 .env-group.collapsed .env-group-header { border-bottom-color: transparent; }
 .env-group.collapsed .env-group-body { display: none; }
@@ -730,12 +730,12 @@ input:focus, textarea:focus, .select-input:focus {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.env-badge.env-prod { background: var(--danger-bg); color: var(--danger); }
+.env-badge.env-prod { background: rgba(185, 28, 28, 0.14); color: #B91C1C; }
 .env-badge.env-uat { background: var(--warn-bg); color: var(--warn); }
 .env-badge.env-testing { background: #EFEBFB; color: #5B3FA6; }
 .env-badge.env-dev { background: var(--teal-soft); color: #166B70; }
-.env-badge.env-dr { background: var(--indigo-faint); color: var(--indigo); }
-.env-badge.env-other { background: rgba(100, 116, 139, 0.14); color: #475569; }
+.env-badge.env-dr { background: rgba(29, 78, 216, 0.13); color: #1D4ED8; }
+.env-badge.env-other { background: rgba(87, 83, 78, 0.14); color: #57534E; }
 
 .status-badge {
   display: inline-flex;
@@ -774,10 +774,11 @@ input:focus, textarea:focus, .select-input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(57, 70, 113, 0.07);
-  font-size: 12px;
-  color: var(--indigo-soft);
+  padding-top: 9px;
+  border-top: 1px solid rgba(57, 70, 113, 0.16);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--indigo);
 }
 .server-grid.compact .sc-footer { border-top: none; padding-top: 0; }
 .sc-login-count {
@@ -786,8 +787,9 @@ input:focus, textarea:focus, .select-input:focus {
   gap: 5px;
   font-weight: 600;
   color: var(--indigo);
-  background: var(--field-bg);
-  padding: 3px 9px;
+  background: rgba(57, 70, 113, 0.12);
+  border: 1px solid rgba(57, 70, 113, 0.14);
+  padding: 3px 10px;
   border-radius: 99px;
 }
 
