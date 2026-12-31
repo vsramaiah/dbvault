@@ -449,46 +449,7 @@ input:focus, textarea:focus, .select-input:focus {
 .section-heading h2 { margin: 0; font-size: 21px; font-weight: 800; }
 .section-sub { margin: 2px 0 0; font-size: 13px; color: var(--indigo-soft); }
 
-/* ---------- Clickable Summary Strip & Password Age Badge ---------- */
-.stats-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-.stat-pill {
-  appearance: none;
-  border: 1px solid rgba(57, 70, 113, 0.14);
-  background: var(--surface);
-  color: var(--indigo);
-  border-radius: 99px;
-  padding: 5px 12px;
-  font-family: var(--font-text);
-  font-size: 12px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-.stat-pill:hover { border-color: rgba(57, 70, 113, 0.34); background: #FAFBFD; }
-.stat-pill.active { background: var(--indigo); color: var(--surface); border-color: var(--indigo); }
-.stat-pill-num {
-  font-family: var(--font-num);
-  font-weight: 700;
-  font-size: 12px;
-  padding: 1px 7px;
-  border-radius: 99px;
-  background: var(--field-bg);
-  color: var(--indigo);
-}
-.stat-pill.active .stat-pill-num { background: rgba(255, 255, 255, 0.22); color: var(--surface); }
-.stat-pill.stat-active .stat-pill-num { background: var(--ok-bg); color: var(--ok); }
-.stat-pill.stat-prod .stat-pill-num { background: var(--danger-bg); color: var(--danger); }
-.stat-pill.stat-inactive .stat-pill-num { background: rgba(57, 70, 113, 0.12); color: var(--indigo-soft); }
-
+/* ---------- Password Age Badge ---------- */
 .pw-age-pill {
   padding: 1px 7px;
   border-radius: 6px;
@@ -588,6 +549,74 @@ input:focus, textarea:focus, .select-input:focus {
 .compact-toggle-btn.active { background: var(--teal-soft); border-color: rgba(133, 206, 209, 0.6); }
 
 /* ---------- Server Grid & Cards ---------- */
+/* ---------- Collapsible Tinted Environment Group Panels ---------- */
+.server-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.env-group {
+  background: var(--surface);
+  border: 1px solid rgba(57, 70, 113, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.env-group-header {
+  appearance: none;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid rgba(57, 70, 113, 0.08);
+  background: #F4F6FA;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: filter 0.12s ease;
+}
+.env-group-header:hover { filter: brightness(0.98); }
+.env-group-header.env-hdr-prod { background: rgba(201, 59, 75, 0.08); }
+.env-group-header.env-hdr-uat { background: rgba(245, 166, 35, 0.12); }
+.env-group-header.env-hdr-testing { background: rgba(108, 76, 184, 0.09); }
+.env-group-header.env-hdr-dev { background: rgba(133, 206, 209, 0.2); }
+.env-group-header.env-hdr-dr { background: rgba(57, 70, 113, 0.08); }
+.env-group-header.env-hdr-other { background: rgba(100, 116, 139, 0.1); }
+
+.env-group.collapsed .env-group-header { border-bottom-color: transparent; }
+.env-group.collapsed .env-group-body { display: none; }
+
+.env-group-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--indigo);
+}
+
+.env-group-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--indigo-soft);
+  background: rgba(255, 255, 255, 0.72);
+  padding: 2px 9px;
+  border-radius: 99px;
+}
+
+.env-group-chevron {
+  display: inline-flex;
+  color: var(--indigo-soft);
+  transform: rotate(90deg);
+  transition: transform 0.15s ease;
+}
+.env-group.collapsed .env-group-chevron { transform: rotate(0deg); }
+
+.env-group-body {
+  padding: 12px;
+  background: #FAFBFD;
+}
+
 .server-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -706,6 +735,7 @@ input:focus, textarea:focus, .select-input:focus {
 .env-badge.env-testing { background: #EFEBFB; color: #5B3FA6; }
 .env-badge.env-dev { background: var(--teal-soft); color: #166B70; }
 .env-badge.env-dr { background: var(--indigo-faint); color: var(--indigo); }
+.env-badge.env-other { background: rgba(100, 116, 139, 0.14); color: #475569; }
 
 .status-badge {
   display: inline-flex;

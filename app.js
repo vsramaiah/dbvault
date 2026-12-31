@@ -17,7 +17,7 @@
     mssql: '1433', mysql: '3306', mariadb: '3306', postgres: '5432',
     oracle: '1521', iris: '1972', mongodb: '27017', redis: '6379', other: ''
   };
-  const ENV_LABELS = { prod: 'PROD', uat: 'UAT', testing: 'TESTING', dev: 'DEV', dr: 'DR' };
+  const ENV_LABELS = { prod: 'PROD', uat: 'UAT', testing: 'TESTING', dev: 'DEV', dr: 'DR', other: 'OTHER' };
 
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -67,25 +67,6 @@
     const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / (24 * 60 * 60 * 1000)));
     const label = days === 0 ? 'Updated today' : `Updated ${days}d ago`;
     return `<span class="pw-age-pill${days >= 90 ? ' stale' : ''}" title="Last updated ${escapeHtml(formatDateTime24(isoDate))}">${label}</span>`;
-  }
-
-  function updateStatsStrip() {
-    const total = state.servers.length;
-    const active = state.servers.filter((s) => (s.status || 'active') !== 'inactive').length;
-    const inactive = total - active;
-    const prod = state.servers.filter((s) => s.environment === 'prod').length;
-    if ($('stat-total')) $('stat-total').textContent = String(total);
-    if ($('stat-active')) $('stat-active').textContent = String(active);
-    if ($('stat-prod')) $('stat-prod').textContent = String(prod);
-    if ($('stat-inactive')) $('stat-inactive').textContent = String(inactive);
-
-    let key = 'all';
-    if (state.filterStatus === 'active' && state.filterEnv === 'all') key = 'active';
-    else if (state.filterStatus === 'inactive' && state.filterEnv === 'all') key = 'inactive';
-    else if (state.filterEnv === 'prod' && state.filterStatus === 'all') key = 'prod';
-    document.querySelectorAll('#stats-strip .stat-pill').forEach((p) => {
-      p.classList.toggle('active', p.dataset.stat === key);
-    });
   }
 
   function b64(bytes) {
@@ -389,7 +370,7 @@
   }
 
   function syncCompactUI() {
-    $('server-list').classList.toggle('compact', state.compactView);
+    document.querySelectorAll('#server-list .server-grid').forEach((g) => g.classList.toggle('compact', state.compactView));
     $('compact-toggle-btn').classList.toggle('active', state.compactView);
     $('compact-toggle-label').textContent = state.compactView ? 'Cards' : 'Compact';
   }
@@ -420,7 +401,6 @@
   }
 
   function renderServers() {
-    updateStatsStrip();
     const q = state.search.trim().toLowerCase();
     const filtered = state.servers.filter((s) => {
       const st = s.status === 'inactive' ? 'inactive' : 'active';
@@ -442,7 +422,17 @@
       return;
     }
 
-    list.innerHTML = filtered.map((s) => {
+    const ENV_ORDER = ['prod', 'uat', 'testing', 'dev', 'dr', 'other'];
+    const ENV_FULL_LABELS = {
+      prod: 'Production',
+      uat: 'UAT / Staging',
+      testing: 'Testing / QA',
+      dev: 'Development',
+      dr: 'Disaster Recovery',
+      other: 'Other'
+    };
+
+    const renderCard = (s) => {
       const st = s.status === 'inactive' ? 'inactive' : 'active';
       const ep = `${s.host}${s.port ? `:${s.port}` : ''}`;
       const cnt = state.loginCounts[s.id] || 0;
@@ -465,7 +455,46 @@
             <span>${escapeHtml(s.label_name || (canWriteServer(s.id) ? 'Read / Write' : 'Read-Only'))}</span>
           </div>
         </button>`;
-    }).join('');
+    };
+
+    list.classList.remove('server-grid', 'compact');
+    list.classList.add('server-groups');
+
+    const grouped = new Map();
+    for (const env of ENV_ORDER) grouped.set(env, []);
+    for (const s of filtered) {
+      const k = ENV_ORDER.includes(s.environment) ? s.environment : 'other';
+      grouped.get(k).push(s);
+    }
+
+    list.innerHTML = ENV_ORDER
+      .filter((env) => grouped.get(env).length > 0)
+      .map((env) => {
+        const items = grouped.get(env);
+        return `
+          <div class="env-group">
+            <button type="button" class="env-group-header env-hdr-${env}" aria-expanded="true">
+              <span class="env-badge env-${env}">${escapeHtml(ENV_LABELS[env])}</span>
+              <span class="env-group-title">${escapeHtml(ENV_FULL_LABELS[env])}</span>
+              <span class="env-group-count num">${items.length} server${items.length === 1 ? '' : 's'}</span>
+              <span class="env-group-chevron">${Icons.chevronRight}</span>
+            </button>
+            <div class="env-group-body">
+              <div class="server-grid${state.compactView ? ' compact' : ''}">
+                ${items.map(renderCard).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+    list.querySelectorAll('.env-group-header').forEach((hdr) => {
+      hdr.addEventListener('click', () => {
+        const group = hdr.closest('.env-group');
+        const collapsed = group.classList.toggle('collapsed');
+        hdr.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      });
+    });
 
     list.querySelectorAll('.server-card').forEach((b) => b.addEventListener('click', () => openServerDetail(b.dataset.id)));
   }
@@ -890,18 +919,6 @@
     $('engine-filter').onchange = (e) => { state.filterEngine = e.target.value; renderServers(); };
     $('env-filter').onchange = (e) => { state.filterEnv = e.target.value; renderServers(); };
     $('status-filter').onchange = (e) => { state.filterStatus = e.target.value; renderServers(); };
-    document.querySelectorAll('#stats-strip .stat-pill').forEach((pill) => {
-      pill.onclick = () => {
-        const st = pill.dataset.stat;
-        if (st === 'all') { state.filterEnv = 'all'; state.filterStatus = 'all'; }
-        else if (st === 'active') { state.filterEnv = 'all'; state.filterStatus = 'active'; }
-        else if (st === 'inactive') { state.filterEnv = 'all'; state.filterStatus = 'inactive'; }
-        else if (st === 'prod') { state.filterEnv = 'prod'; state.filterStatus = 'all'; }
-        $('env-filter').value = state.filterEnv;
-        $('status-filter').value = state.filterStatus;
-        renderServers();
-      };
-    });
     $('compact-toggle-btn').onclick = () => { state.compactView = !state.compactView; localStorage.setItem('dbvault_compact', state.compactView ? '1' : '0'); syncCompactUI(); };
 
     // Server modal
