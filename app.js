@@ -113,6 +113,28 @@
     return dec.decode(pt);
   }
 
+  const _hostDecCache = new Map();
+
+  async function encryptHost(plaintext) {
+    const s = String(plaintext || '').trim();
+    if (!s) return '';
+    if (s.startsWith('c1:')) return s;
+    return encryptText(s);
+  }
+
+  async function decryptHost(payload) {
+    const s = String(payload || '');
+    if (!s || !s.startsWith('c1:')) return s;
+    if (_hostDecCache.has(s)) return _hostDecCache.get(s);
+    try {
+      const plain = await decryptText(s);
+      _hostDecCache.set(s, plain);
+      return plain;
+    } catch {
+      return '[Encrypted — check passphrase]';
+    }
+  }
+
   async function encryptBackup(obj, passphrase) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -302,6 +324,7 @@
   function handleSignedOut(msg) {
     state.profile = null;
     state.vaultPassphrase = '';
+    _hostDecCache.clear();
     state.servers = [];
     state.activeServer = null;
     state.activeLogins = [];
@@ -390,7 +413,10 @@
         sbRest('/servers?select=*&order=pinned.desc,name.asc'),
         sbRest('/server_logins?select=server_id')
       ]);
-      state.servers = servers || [];
+      state.servers = await Promise.all((servers || []).map(async (s) => ({
+        ...s,
+        host: await decryptHost(s.host)
+      })));
       const counts = {};
       for (const l of (logins || [])) counts[l.server_id] = (counts[l.server_id] || 0) + 1;
       state.loginCounts = counts;
@@ -513,9 +539,14 @@
         sbRest(`/server_logins?server_id=eq.${encodeURIComponent(serverId)}&select=*&order=username.asc`)
       ]);
       if (!srvRows?.length) return showToast('Server not found or access denied');
-      state.activeServer = srvRows[0];
+      const srv = { ...srvRows[0], host: await decryptHost(srvRows[0].host) };
+      const decDbLogins = await Promise.all((dbLogins || []).map(async (l) => ({
+        ...l,
+        host: await decryptHost(l.host)
+      })));
+      state.activeServer = srv;
       state.activeOsLogins = osLogins || [];
-      state.activeLogins = dbLogins || [];
+      state.activeLogins = decDbLogins;
       renderServerDetail();
       $('server-detail-modal').classList.remove('hidden');
     } catch (err) {
@@ -900,6 +931,7 @@
       const pw = $('vk-input').value;
       if (pw.length < 8) { $('vk-error').textContent = 'Passphrase must be at least 8 characters.'; $('vk-error').classList.remove('hidden'); return; }
       state.vaultPassphrase = pw;
+      _hostDecCache.clear();
       enterApp();
     };
 
@@ -948,11 +980,12 @@
         }
         seenInline.add(key);
       }
+      const plainHost = $('sf-host').value.trim();
       const body = {
         label_name: $('sf-label-name').value.trim(), os_name: $('sf-os-name').value.trim(),
         os_version: $('sf-os-version').value.trim(), name: $('sf-name').value.trim(),
         os_port: $('sf-os-port').value.trim(), status: $('sf-status').value, engine: $('sf-engine').value,
-        host: $('sf-host').value.trim(), port: $('sf-port').value.trim(),
+        host: await encryptHost(plainHost), port: $('sf-port').value.trim(),
         instance_name: $('sf-instance').value.trim(), server_version: $('sf-server-version').value.trim(),
         database_name: $('sf-database').value.trim(), environment: $('sf-env').value,
         notes: $('sf-notes').value.trim(), updated_by: state.profile.username
@@ -1087,13 +1120,14 @@
           const host = r.querySelector('.lf-host').value.trim();
           const auth_type = r.querySelector('.lf-auth').value;
           const notes = r.querySelector('.lf-notes').value.trim();
+          const encHost = await encryptHost(host);
           if (id) {
-            const patch = { username, host, auth_type, notes, updated_by: state.profile.username };
+            const patch = { username, host: encHost, auth_type, notes, updated_by: state.profile.username };
             if (pw) patch.password_enc = await encryptText(pw);
             await sbRest(`/server_logins?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: patch });
             logAudit('LOGIN_UPDATE', 'login', id, `${state.activeServer.name} / ${username}`);
           } else {
-            await sbRest('/server_logins', { method: 'POST', body: { server_id: serverId, username, host, auth_type, password_enc: await encryptText(pw), notes, created_by: state.profile.username, updated_by: state.profile.username } });
+            await sbRest('/server_logins', { method: 'POST', body: { server_id: serverId, username, host: encHost, auth_type, password_enc: await encryptText(pw), notes, created_by: state.profile.username, updated_by: state.profile.username } });
             logAudit('LOGIN_CREATE', 'login', serverId, `${state.activeServer.name} / ${username}`);
           }
         }
@@ -1189,9 +1223,9 @@
                 try { plain = await decryptText(l.password_enc); }
                 catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
               }
-              logins.push({ username: l.username, host: l.host || '', password: plain, authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
+              logins.push({ username: l.username, host: await decryptHost(l.host || ''), password: plain, authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
             }
-            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, status: s.status === 'inactive' ? 'inactive' : 'active', host: s.host, port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
+            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, status: s.status === 'inactive' ? 'inactive' : 'active', host: await decryptHost(s.host), port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
           }
           const env = await encryptBackup(payload, pw);
           const url = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
@@ -1227,10 +1261,13 @@
           const srvKey = (name, host, engine) => `${String(name || '').trim().toLowerCase()}|${String(host || '').trim().toLowerCase()}|${String(engine || 'other').trim().toLowerCase()}`;
           const serverMap = new Map();
           for (const es of (existingServers || [])) {
-            serverMap.set(srvKey(es.name, es.host, es.engine), es.id);
+            serverMap.set(srvKey(es.name, await decryptHost(es.host), es.engine), es.id);
           }
           const osKeySet = new Set((existingOs || []).map((o) => `${o.server_id}|${String(o.username || '').trim().toLowerCase()}`));
-          const dbKeySet = new Set((existingDb || []).map((l) => `${l.server_id}|${String(l.username || '').trim().toLowerCase()}|${String(l.host || '').trim().toLowerCase()}`));
+          const dbKeySet = new Set();
+          for (const l of (existingDb || [])) {
+            dbKeySet.add(`${l.server_id}|${String(l.username || '').trim().toLowerCase()}|${String(await decryptHost(l.host) || '').trim().toLowerCase()}`);
+          }
 
           let added = 0;
           let skipped = 0;
@@ -1246,7 +1283,7 @@
               skipped++;
             } else {
               const statusVal = String(s.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
-              const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name, engine, environment: s.environment || 'prod', status: statusVal, host, port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
+              const res = await sbRest('/servers', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { label_name: s.labelName || '', name, engine, environment: s.environment || 'prod', status: statusVal, host: await encryptHost(host), port: s.port || '', instance_name: s.instanceName || '', server_version: s.serverVersion || '', database_name: s.databaseName || '', os_name: s.osName || 'Other', os_version: s.osVersion || '-', os_port: s.osPort || '', notes: s.notes || '', created_by: state.profile.username, updated_by: state.profile.username } });
               sid = res[0].id;
               serverMap.set(key, sid);
               added++;
@@ -1269,7 +1306,7 @@
             for (const l of (s.logins || [])) {
               const dk = `${sid}|${String(l.username || '').trim().toLowerCase()}|${String(l.host || '').trim().toLowerCase()}`;
               if (!l.username || dbKeySet.has(dk)) continue;
-              await sbRest('/server_logins', { method: 'POST', body: { server_id: sid, username: l.username, host: l.host || '', auth_type: l.authType || 'SQL Auth', password_enc: l.password ? await encryptText(l.password) : '', notes: l.notes || '' } });
+              await sbRest('/server_logins', { method: 'POST', body: { server_id: sid, username: l.username, host: await encryptHost(l.host || ''), auth_type: l.authType || 'SQL Auth', password_enc: l.password ? await encryptText(l.password) : '', notes: l.notes || '' } });
               dbKeySet.add(dk);
               loginsAdded++;
             }
@@ -1310,6 +1347,7 @@
             const srvDb = (dbL || []).filter((x) => x.server_id === s.id);
             const rowCount = Math.max(1, srvOs.length, srvDb.length);
             const rows = [];
+            const srvHostPlain = await decryptHost(s.host);
             for (let i = 0; i < rowCount; i++) {
               const o = srvOs[i] || null;
               const l = srvDb[i] || null;
@@ -1323,15 +1361,16 @@
                 try { dbPw = await decryptText(l.password_enc); }
                 catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
               }
+              const loginHostPlain = l?.host ? await decryptHost(l.host) : '';
               rows.push([
                 s.label_name, s.os_name, s.os_version, s.name, s.os_port,
                 o?.username || '', osPw,
-                String(s.engine || '').toUpperCase(), s.host, s.port, s.instance_name, s.server_version, s.database_name,
+                String(s.engine || '').toUpperCase(), srvHostPlain, s.port, s.instance_name, s.server_version, s.database_name,
                 String(s.environment || '').toUpperCase(), String(s.status || 'active').toUpperCase(), s.notes,
-                l?.username || '', dbPw, l?.host || '', l?.auth_type || '', l?.notes || ''
+                l?.username || '', dbPw, loginHostPlain, l?.auth_type || '', l?.notes || ''
               ]);
             }
-            const ep = `${s.host || ''}${s.port ? `:${s.port}` : ''}`;
+            const ep = `${srvHostPlain || ''}${s.port ? `:${s.port}` : ''}`;
             const osInfo = [s.os_name, s.os_version].filter(Boolean).join(' ');
             const title = [
               s.name || 'Server',
