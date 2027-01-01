@@ -517,23 +517,30 @@
       const st = s.status === 'inactive' ? 'inactive' : 'active';
       const ep = `${s.host}${s.port ? `:${s.port}` : ''}`;
       const cnt = state.loginCounts[s.id] || 0;
+      const inst = String(s.instance_name || '').trim();
+      const showInst = inst && inst.toLowerCase() !== String(s.name || '').trim().toLowerCase() ? inst : '';
+      const engLabel = ENGINE_LABELS[s.engine] || s.engine;
+      const labelText = s.label_name || (canWriteServer(s.id) ? 'Read / Write' : 'Read-Only');
       return `
         <button type="button" class="server-card ${st === 'inactive' ? 'is-inactive' : ''}" data-id="${escapeHtml(s.id)}">
-          <div class="sc-top">
-            <div class="sc-badges">
-              <span class="engine-badge" data-engine="${escapeHtml(s.engine)}">${escapeHtml(ENGINE_LABELS[s.engine] || s.engine)}</span>
-              <span class="env-badge env-${escapeHtml(s.environment)}">${escapeHtml(ENV_LABELS[s.environment] || s.environment)}</span>
-              <span class="status-badge status-${st}">${st === 'inactive' ? 'Inactive' : 'Active'}</span>
+          <div class="sc-main-row">
+            <span class="sc-eng-icon" data-engine="${escapeHtml(s.engine)}" aria-hidden="true">${Icons.database}</span>
+            <div class="sc-info">
+              <div class="sc-title-row">
+                <span class="sc-title">${escapeHtml(s.name)}</span>
+                ${s.pinned ? `<span class="pin-indicator" title="Pinned">${Icons.starFilled}</span>` : ''}
+              </div>
+              <div class="sc-host num">${escapeHtml(ep)}${showInst ? ` · ${escapeHtml(showInst)}` : ''}</div>
             </div>
-            ${s.pinned ? `<span class="pin-indicator">${Icons.starFilled}</span>` : ''}
-          </div>
-          <div>
-            <div class="sc-title">${escapeHtml(s.name)}</div>
-            <div class="sc-host num">${escapeHtml(ep)}${s.instance_name ? ` · ${escapeHtml(s.instance_name)}` : ''}</div>
+            <span class="sc-status-pill status-${st}"><span class="sc-status-dot"></span>${st === 'inactive' ? 'Inactive' : 'Active'}</span>
           </div>
           <div class="sc-footer">
+            <div class="sc-footer-left">
+              <span class="sc-eng-text" data-engine="${escapeHtml(s.engine)}">${escapeHtml(engLabel)}</span>
+              <span class="sc-sep" aria-hidden="true"></span>
+              <span class="sc-label-text">${escapeHtml(labelText)}</span>
+            </div>
             <span class="sc-login-count num">${Icons.key} ${cnt} login${cnt === 1 ? '' : 's'}</span>
-            <span>${escapeHtml(s.label_name || (canWriteServer(s.id) ? 'Read / Write' : 'Read-Only'))}</span>
           </div>
         </button>`;
     };
@@ -553,9 +560,9 @@
       .map((env) => {
         const items = grouped.get(env);
         return `
-          <div class="env-group">
+          <div class="env-group env-group-${env}">
             <button type="button" class="env-group-header env-hdr-${env}" aria-expanded="true">
-              <span class="env-badge env-${env}">${escapeHtml(ENV_LABELS[env])}</span>
+              <span class="env-pill-dot env-dot-${env}" aria-hidden="true"></span>
               <span class="env-group-title">${escapeHtml(ENV_FULL_LABELS[env])}</span>
               <span class="env-group-count num">${items.length} server${items.length === 1 ? '' : 's'}</span>
               <span class="env-group-chevron">${Icons.chevronRight}</span>
