@@ -60,7 +60,7 @@ cloud/
 ├── config.js          # Supabase URL & publishable key
 ├── icons.js           # SVG icon registry & 3-tier DBVault logo
 ├── xlsx.js            # Zero-dependency native .xlsx OOXML workbook builder
-├── fonts/             # Self-hosted IBM Plex Sans & IBM Plex Mono (.woff2)
+├── fonts/             # Self-hosted DM Sans & JetBrains Mono (.woff2)
 ├── icons/             # DBVault SVG logo & PWA icons
 ├── manifest.json      # PWA manifest
 ├── DEPLOY.md          # GitHub Pages + Supabase deployment guide

@@ -67,8 +67,8 @@ Official brand identity reference for **DBVault Cloud** (**v1.0.0**), built by *
 ---
 
 ## 4. Typography (Self-Hosted, Zero External Requests)
-- **IBM Plex Sans** (`fonts/ibm-plex-sans-latin.woff2`, weights `400–700`) — Headings, labels, buttons, tabs, body text, notes.
-- **IBM Plex Mono** (`fonts/ibm-plex-mono-{400,500,600,700}.woff2`, weights `400–700`) — Numbers, IPs/hosts, ports, versions, login counts, credentials, timestamps (`tabular-nums`).
+- **DM Sans** (`fonts/dm-sans-latin.woff2`, variable weights `400–700`) — Headings, labels, buttons, tabs, body text, notes.
+- **JetBrains Mono** (`fonts/jetbrains-mono-latin.woff2`, variable weights `400–700`) — Numbers, IPs/hosts, ports, versions, login counts, credentials, timestamps (`tabular-nums`).
 - **Max weight:** `700` (avoid `800`/`900` to prevent synthetic faux-bolding).
 - **Date & Time format:** 24-hour local format — `DD/MM/YYYY, HH:MM:SS`.
 

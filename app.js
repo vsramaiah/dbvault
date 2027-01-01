@@ -44,6 +44,7 @@
     filterStatus: 'all',
     search: '',
     compactView: localStorage.getItem('dbvault_compact') === '1',
+    expandedGroups: new Set(['pinned']),
     clipboardTimer: null,
     toastTimer: null
   };
@@ -482,27 +483,6 @@
   }
 
   function renderServers() {
-    const q = state.search.trim().toLowerCase();
-    const filtered = state.servers.filter((s) => {
-      const st = s.status === 'inactive' ? 'inactive' : 'active';
-      if (state.filterEngine !== 'all' && s.engine !== state.filterEngine) return false;
-      if (state.filterEnv !== 'all' && s.environment !== state.filterEnv) return false;
-      if (state.filterStatus !== 'all' && st !== state.filterStatus) return false;
-      if (!q) return true;
-      return [s.label_name, s.name, s.engine, s.environment, s.host, s.port, s.instance_name, s.server_version, s.database_name, s.os_name, s.os_version, s.notes]
-        .join(' ').toLowerCase().includes(q);
-    });
-
-    $('server-count').textContent = `${filtered.length} server${filtered.length === 1 ? '' : 's'}`;
-    const list = $('server-list');
-    if (!filtered.length) {
-      const hasAny = state.servers.length > 0;
-      const canAdd = state.profile?.role === 'admin' || state.profile?.role === 'dba';
-      list.innerHTML = `<div class="empty-state"><h3>${hasAny ? 'No matching servers' : 'No database servers yet'}</h3><p>${hasAny ? 'Try adjusting filters.' : (canAdd ? 'Add your first server to get started.' : 'Ask your Admin to assign servers to your account.')}</p>${!hasAny && canAdd ? '<button type="button" class="btn btn-primary" id="empty-add-btn">+ Add First Server</button>' : ''}</div>`;
-      $('empty-add-btn')?.addEventListener('click', () => openServerForm(null));
-      return;
-    }
-
     const ENV_ORDER = ['prod', 'uat', 'testing', 'dev', 'dr', 'other'];
     const ENV_FULL_LABELS = {
       prod: 'Production',
@@ -513,14 +493,52 @@
       other: 'Other'
     };
 
+    const q = state.search.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const filtered = state.servers.filter((s) => {
+      const st = s.status === 'inactive' ? 'inactive' : 'active';
+      if (state.filterEngine !== 'all' && s.engine !== state.filterEngine) return false;
+      if (state.filterEnv !== 'all' && s.environment !== state.filterEnv) return false;
+      if (state.filterStatus !== 'all' && st !== state.filterStatus) return false;
+      if (!tokens.length) return true;
+      const hay = [
+        s.label_name, s.name, s.engine, ENGINE_LABELS[s.engine] || '',
+        s.environment, ENV_LABELS[s.environment] || '', ENV_FULL_LABELS[s.environment] || '',
+        st, s.host, s.port, s.port ? `${s.host}:${s.port}` : '',
+        s.instance_name, s.server_version, s.database_name, s.os_name, s.os_version, s.os_port, s.notes
+      ].join(' ').toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    });
+
+    $('server-count').textContent = `${filtered.length} server${filtered.length === 1 ? '' : 's'}`;
+    const list = $('server-list');
+    if (!filtered.length) {
+      const hasAny = state.servers.length > 0;
+      const canAdd = state.profile?.role === 'admin' || state.profile?.role === 'dba';
+      list.innerHTML = `<div class="empty-state"><h3>${hasAny ? 'No matching servers' : 'No database servers yet'}</h3><p>${hasAny ? 'Try adjusting your search or filters.' : (canAdd ? 'Add your first server to get started.' : 'Ask your Admin to assign servers to your account.')}</p>${!hasAny && canAdd ? '<button type="button" class="btn btn-primary" id="empty-add-btn">+ Add First Server</button>' : ''}${hasAny ? '<button type="button" class="btn btn-dark" id="empty-clear-filters-btn">Clear filters</button>' : ''}</div>`;
+      $('empty-add-btn')?.addEventListener('click', () => openServerForm(null));
+      $('empty-clear-filters-btn')?.addEventListener('click', () => {
+        state.search = '';
+        state.filterEngine = 'all';
+        state.filterEnv = 'all';
+        state.filterStatus = 'all';
+        $('search-input').value = '';
+        $('search-clear-btn').classList.add('hidden');
+        $('engine-filter').value = 'all';
+        $('env-filter').value = 'all';
+        $('status-filter').value = 'all';
+        renderServers();
+      });
+      return;
+    }
+
     const renderCard = (s) => {
       const st = s.status === 'inactive' ? 'inactive' : 'active';
       const ep = `${s.host}${s.port ? `:${s.port}` : ''}`;
       const cnt = state.loginCounts[s.id] || 0;
-      const inst = String(s.instance_name || '').trim();
-      const showInst = inst && inst.toLowerCase() !== String(s.name || '').trim().toLowerCase() ? inst : '';
+      const showInst = String(s.instance_name || '').trim();
       const engLabel = ENGINE_LABELS[s.engine] || s.engine;
-      const labelText = s.label_name || (canWriteServer(s.id) ? 'Read / Write' : 'Read-Only');
+      const labelText = s.label_name || '';
       return `
         <button type="button" class="server-card ${st === 'inactive' ? 'is-inactive' : ''}" data-id="${escapeHtml(s.id)}">
           <div class="sc-main-row">
@@ -530,16 +548,16 @@
                 <span class="sc-title">${escapeHtml(s.name)}</span>
                 ${s.pinned ? `<span class="pin-indicator" title="Pinned">${Icons.starFilled}</span>` : ''}
               </div>
-              <div class="sc-host num">${escapeHtml(ep)}${showInst ? ` · ${escapeHtml(showInst)}` : ''}</div>
+              ${labelText ? `<div class="sc-label-sub">${escapeHtml(labelText)}</div>` : ''}
             </div>
             <span class="sc-status-pill status-${st}"><span class="sc-status-dot"></span>${st === 'inactive' ? 'Inactive' : 'Active'}</span>
           </div>
+          <div class="sc-conn-row">
+            <span class="sc-conn-icon" aria-hidden="true">${Icons.network}</span>
+            <span class="sc-host num">${escapeHtml(ep)}${showInst ? ` · ${escapeHtml(showInst)}` : ''}</span>
+          </div>
           <div class="sc-footer">
-            <div class="sc-footer-left">
-              <span class="sc-eng-text" data-engine="${escapeHtml(s.engine)}">${escapeHtml(engLabel)}</span>
-              <span class="sc-sep" aria-hidden="true"></span>
-              <span class="sc-label-text">${escapeHtml(labelText)}</span>
-            </div>
+            <span class="engine-badge" data-engine="${escapeHtml(s.engine)}">${escapeHtml(engLabel)}</span>
             <span class="sc-login-count num">${Icons.key} ${cnt} login${cnt === 1 ? '' : 's'}</span>
           </div>
         </button>`;
@@ -548,6 +566,7 @@
     list.classList.remove('server-grid', 'compact');
     list.classList.add('server-groups');
 
+    const pinnedItems = filtered.filter((s) => s.pinned);
     const grouped = new Map();
     for (const env of ENV_ORDER) grouped.set(env, []);
     for (const s of filtered) {
@@ -555,32 +574,52 @@
       grouped.get(k).push(s);
     }
 
-    list.innerHTML = ENV_ORDER
-      .filter((env) => grouped.get(env).length > 0)
-      .map((env) => {
-        const items = grouped.get(env);
-        return `
-          <div class="env-group env-group-${env}">
-            <button type="button" class="env-group-header env-hdr-${env}" aria-expanded="true">
-              <span class="env-pill-dot env-dot-${env}" aria-hidden="true"></span>
-              <span class="env-group-title">${escapeHtml(ENV_FULL_LABELS[env])}</span>
-              <span class="env-group-count num">${items.length} server${items.length === 1 ? '' : 's'}</span>
-              <span class="env-group-chevron">${Icons.chevronRight}</span>
-            </button>
-            <div class="env-group-body">
-              <div class="server-grid${state.compactView ? ' compact' : ''}">
-                ${items.map(renderCard).join('')}
-              </div>
+    const autoExpand = tokens.length > 0 || state.filterEngine !== 'all' || state.filterEnv !== 'all' || state.filterStatus !== 'all';
+    const renderGroup = (key, title, items) => {
+      const isOpen = autoExpand || state.expandedGroups.has(key);
+      return `
+        <div class="env-group env-group-${key}${isOpen ? '' : ' collapsed'}" data-group="${key}">
+          <button type="button" class="env-group-header env-hdr-${key}" aria-expanded="${isOpen ? 'true' : 'false'}">
+            <span class="env-pill-dot env-dot-${key}" aria-hidden="true"></span>
+            <span class="env-group-title">${escapeHtml(title)}</span>
+            <span class="env-group-count num">${items.length} server${items.length === 1 ? '' : 's'}</span>
+            <span class="env-group-chevron">${Icons.chevronRight}</span>
+          </button>
+          <div class="env-group-body">
+            <div class="server-grid${state.compactView ? ' compact' : ''}">
+              ${items.map(renderCard).join('')}
             </div>
           </div>
-        `;
-      }).join('');
+        </div>
+      `;
+    };
+
+    const parts = [];
+    if (pinnedItems.length > 0) parts.push(renderGroup('pinned', 'Pinned', pinnedItems));
+    const visibleEnvs = ENV_ORDER.filter((env) => grouped.get(env).length > 0);
+    for (const env of visibleEnvs) parts.push(renderGroup(env, ENV_FULL_LABELS[env], grouped.get(env)));
+    list.innerHTML = parts.join('');
+
+    const syncExpandBtn = () => {
+      const lbl = $('expand-all-label');
+      if (!lbl) return;
+      const anyCollapsed = visibleEnvs.some((env) => {
+        const el = list.querySelector(`.env-group[data-group="${env}"]`);
+        return el && el.classList.contains('collapsed');
+      });
+      lbl.textContent = anyCollapsed ? 'Expand All' : 'Collapse All';
+    };
+    syncExpandBtn();
 
     list.querySelectorAll('.env-group-header').forEach((hdr) => {
       hdr.addEventListener('click', () => {
         const group = hdr.closest('.env-group');
+        const key = group.dataset.group;
         const collapsed = group.classList.toggle('collapsed');
         hdr.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        if (collapsed) state.expandedGroups.delete(key);
+        else state.expandedGroups.add(key);
+        syncExpandBtn();
       });
     });
 
@@ -1014,6 +1053,19 @@
     $('engine-filter').onchange = (e) => { state.filterEngine = e.target.value; renderServers(); };
     $('env-filter').onchange = (e) => { state.filterEnv = e.target.value; renderServers(); };
     $('status-filter').onchange = (e) => { state.filterStatus = e.target.value; renderServers(); };
+    $('expand-all-btn')?.addEventListener('click', () => {
+      const groups = Array.from(document.querySelectorAll('#server-list .env-group'));
+      const envGroups = groups.filter((g) => g.dataset.group !== 'pinned');
+      const shouldExpand = envGroups.some((g) => g.classList.contains('collapsed'));
+      envGroups.forEach((g) => {
+        g.classList.toggle('collapsed', !shouldExpand);
+        g.querySelector('.env-group-header')?.setAttribute('aria-expanded', shouldExpand ? 'true' : 'false');
+        if (shouldExpand) state.expandedGroups.add(g.dataset.group);
+        else state.expandedGroups.delete(g.dataset.group);
+      });
+      const lbl = $('expand-all-label');
+      if (lbl) lbl.textContent = shouldExpand ? 'Collapse All' : 'Expand All';
+    });
     $('compact-toggle-btn').onclick = () => { state.compactView = !state.compactView; localStorage.setItem('dbvault_compact', state.compactView ? '1' : '0'); syncCompactUI(); };
 
     // Server modal
@@ -1341,14 +1393,21 @@
         try {
           const decObj = await decryptBackup(pendingEnv, pw);
           const [existingServers, existingOs, existingDb] = await Promise.all([
-            sbRest('/servers?select=id,name,host,engine'),
+            sbRest('/servers?select=id,name,host,port,engine,instance_name,environment'),
             sbRest('/server_os_logins?select=server_id,username'),
             sbRest('/server_logins?select=server_id,username,host')
           ]);
-          const srvKey = (name, host, engine) => `${String(name || '').trim().toLowerCase()}|${String(host || '').trim().toLowerCase()}|${String(engine || 'other').trim().toLowerCase()}`;
+          const srvKey = (name, host, port, engine, instanceName, env) => [
+            String(name || '').trim().toLowerCase(),
+            String(host || '').trim().toLowerCase(),
+            String(port || '').trim(),
+            String(engine || 'other').trim().toLowerCase(),
+            String(instanceName || '').trim().toLowerCase(),
+            String(env || 'prod').trim().toLowerCase()
+          ].join('|');
           const serverMap = new Map();
           for (const es of (existingServers || [])) {
-            serverMap.set(srvKey(es.name, await decryptHost(es.host), es.engine), es.id);
+            serverMap.set(srvKey(es.name, await decryptHost(es.host), es.port, es.engine, es.instance_name, es.environment), es.id);
           }
           const osKeySet = new Set((existingOs || []).map((o) => `${o.server_id}|${String(o.username || '').trim().toLowerCase()}`));
           const dbKeySet = new Set();
@@ -1362,9 +1421,12 @@
           for (const s of (decObj.servers || [])) {
             const name = String(s.name || '').trim();
             const host = String(s.host || '').trim();
+            const port = String(s.port || '').trim();
+            const instanceName = String(s.instanceName || '').trim();
             const engine = String(s.engine || 'other').trim().toLowerCase();
-            if (!name || !host) continue;
-            const key = srvKey(name, host, engine);
+            const environment = String(s.environment || 'prod').trim().toLowerCase();
+            if (!name || !host) { skipped++; continue; }
+            const key = srvKey(name, host, port, engine, instanceName, environment);
             let sid = serverMap.get(key);
             if (sid) {
               skipped++;
