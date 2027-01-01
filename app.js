@@ -8,6 +8,10 @@
   const Icons = window.DBVaultIcons;
   const CLIPBOARD_CLEAR_MS = 30 * 1000;
   const SESSION_KEY = 'dbvault_cloud_session';
+  const LAST_ACTIVITY_KEY = 'dbvault_cloud_last_activity';
+  const IDLE_LOCK_MS = 30 * 60 * 1000;         // 30 minutes
+  const IDLE_SIGNOUT_MS = 24 * 60 * 60 * 1000; // 24 hours
+  let lastActivityWrite = 0;
 
   const ENGINE_LABELS = {
     mssql: 'MSSQL', mysql: 'MySQL', mariadb: 'MariaDB', postgres: 'Postgres',
@@ -103,14 +107,21 @@
     return `c1:${b64(salt)}:${b64(iv)}:${b64(ct)}`;
   }
 
+  const _secretDecCache = new Map();
+
   async function decryptText(payload, passphrase = state.vaultPassphrase) {
     if (!payload) return '';
-    if (!String(payload).startsWith('c1:')) return '';
+    const str = String(payload);
+    if (!str.startsWith('c1:')) return '';
     if (!passphrase) throw new Error('Vault passphrase is not unlocked.');
-    const [, sB64, iB64, cB64] = String(payload).split(':');
+    const cacheKey = `${passphrase.length}:${passphrase}:${str}`;
+    if (_secretDecCache.has(cacheKey)) return _secretDecCache.get(cacheKey);
+    const [, sB64, iB64, cB64] = str.split(':');
     const key = await deriveAesKey(passphrase, unb64(sB64), 300000);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iB64) }, key, unb64(cB64));
-    return dec.decode(pt);
+    const plain = dec.decode(pt);
+    _secretDecCache.set(cacheKey, plain);
+    return plain;
   }
 
   const _hostDecCache = new Map();
@@ -325,6 +336,8 @@
     state.profile = null;
     state.vaultPassphrase = '';
     _hostDecCache.clear();
+    _secretDecCache.clear();
+    try { localStorage.removeItem(LAST_ACTIVITY_KEY); } catch {}
     state.servers = [];
     state.activeServer = null;
     state.activeLogins = [];
@@ -356,10 +369,52 @@
     }
   }
 
+  function recordActivity(force = false) {
+    if (!state.session || !state.vaultPassphrase) return;
+    const now = Date.now();
+    if (!force && now - lastActivityWrite < 10000) return;
+    lastActivityWrite = now;
+    try { localStorage.setItem(LAST_ACTIVITY_KEY, String(now)); } catch {}
+  }
+
+  function lockVault(msg = 'Locked after 30 minutes of inactivity. Re-enter your Team Vault Passphrase to continue.') {
+    if (!state.session) return;
+    state.vaultPassphrase = '';
+    _hostDecCache.clear();
+    _secretDecCache.clear();
+    state.activeServer = null;
+    state.activeOsLogins = [];
+    state.activeLogins = [];
+    ['server-detail-modal', 'server-form-modal', 'login-form-modal', 'os-login-modal', 'user-form-modal', 'backup-pw-modal', 'confirm-modal'].forEach((id) => {
+      $(id)?.classList.add('hidden');
+    });
+    $('app-shell').classList.add('hidden');
+    $('vk-error').textContent = msg;
+    $('vk-error').classList.remove('hidden');
+    resetPw($('vk-input'), $('vk-toggle'));
+    $('vault-key-modal').classList.remove('hidden');
+    setTimeout(() => $('vk-input')?.focus(), 40);
+  }
+
+  async function checkIdleTimeout() {
+    if (!state.session) return;
+    const raw = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || '0');
+    if (!raw) { recordActivity(true); return; }
+    const idleMs = Date.now() - raw;
+    if (idleMs >= IDLE_SIGNOUT_MS) {
+      try { await sbAuth('/logout', null, state.session?.access_token); } catch {}
+      saveSession(null);
+      handleSignedOut('Signed out after 24 hours of inactivity.');
+    } else if (idleMs >= IDLE_LOCK_MS && state.vaultPassphrase) {
+      lockVault();
+    }
+  }
+
   function enterApp() {
     $('vault-key-modal').classList.add('hidden');
     $('auth-screen').classList.add('hidden');
     $('app-shell').classList.remove('hidden');
+    try { localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now())); } catch {}
 
     const p = state.profile;
     const isAdmin = p.role === 'admin';
@@ -368,7 +423,7 @@
     $('header-user-meta').textContent = p.display_name || p.username;
     const pill = $('header-role-pill');
     pill.textContent = p.role.toUpperCase();
-    pill.className = `role-pill role-${p.role}`;
+    pill.className = `role-pill header-role-sub role-${p.role}`;
 
     document.querySelectorAll('.admin-only').forEach((el) => el.classList.toggle('hidden', !isAdmin));
     document.querySelectorAll('.writer-only').forEach((el) => el.classList.toggle('hidden', !isWriter));
@@ -941,7 +996,8 @@
       saveSession(null);
       handleSignedOut('Signed out');
     };
-    $('header-logout-btn').onclick = doLogout;
+    $('header-lock-btn')?.addEventListener('click', () => lockVault('Vault locked. Re-enter your Team Vault Passphrase to continue.'));
+    if ($('header-logout-btn')) $('header-logout-btn').onclick = doLogout;
     $('settings-logout-btn').onclick = doLogout;
     $('change-vault-key-btn').onclick = () => { $('vk-input').value = ''; $('vault-key-modal').classList.remove('hidden'); };
 
@@ -1205,28 +1261,52 @@
         submitBtn.textContent = 'Exporting...';
         try {
           const [servers, osL, dbL] = await Promise.all([sbRest('/servers?select=*'), sbRest('/server_os_logins?select=*'), sbRest('/server_logins?select=*')]);
-          const payload = { servers: [] };
-          for (const s of (servers || [])) {
-            const osLogins = [];
-            for (const o of (osL || []).filter((x) => x.server_id === s.id)) {
-              let plain = '';
-              if (o.password_enc) {
-                try { plain = await decryptText(o.password_enc); }
-                catch { throw new Error(`Could not decrypt server login "${o.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
-              }
-              osLogins.push({ username: o.username, password: plain, notes: o.notes || '' });
-            }
-            const logins = [];
-            for (const l of (dbL || []).filter((x) => x.server_id === s.id)) {
-              let plain = '';
-              if (l.password_enc) {
-                try { plain = await decryptText(l.password_enc); }
-                catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
-              }
-              logins.push({ username: l.username, host: await decryptHost(l.host || ''), password: plain, authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
-            }
-            payload.servers.push({ labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment, status: s.status === 'inactive' ? 'inactive' : 'active', host: await decryptHost(s.host), port: s.port, instanceName: s.instance_name, serverVersion: s.server_version, databaseName: s.database_name, osName: s.os_name, osVersion: s.os_version, osPort: s.os_port, notes: s.notes, pinned: s.pinned, osLogins, logins });
-          }
+          const srvList = servers || [];
+          const osList = osL || [];
+          const dbList = dbL || [];
+          const srvNameById = new Map(srvList.map((s) => [s.id, s.name]));
+
+          // Decrypt all server hosts, OS passwords, and DB passwords/hosts in parallel (cached)
+          const [decSrvHosts, decOsPws, decDbPws, decDbHosts] = await Promise.all([
+            Promise.all(srvList.map((s) => decryptHost(s.host))),
+            Promise.all(osList.map(async (o) => {
+              if (!o.password_enc) return '';
+              try { return await decryptText(o.password_enc); }
+              catch { throw new Error(`Could not decrypt server login "${o.username}" on "${srvNameById.get(o.server_id) || 'server'}". Check your Team Vault Passphrase.`); }
+            })),
+            Promise.all(dbList.map(async (l) => {
+              if (!l.password_enc) return '';
+              try { return await decryptText(l.password_enc); }
+              catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${srvNameById.get(l.server_id) || 'server'}". Check your Team Vault Passphrase.`); }
+            })),
+            Promise.all(dbList.map((l) => l.host ? decryptHost(l.host) : Promise.resolve('')))
+          ]);
+
+          const osBySrv = new Map();
+          osList.forEach((o, idx) => {
+            const arr = osBySrv.get(o.server_id) || [];
+            arr.push({ username: o.username, password: decOsPws[idx], notes: o.notes || '' });
+            osBySrv.set(o.server_id, arr);
+          });
+          const dbBySrv = new Map();
+          dbList.forEach((l, idx) => {
+            const arr = dbBySrv.get(l.server_id) || [];
+            arr.push({ username: l.username, host: decDbHosts[idx], password: decDbPws[idx], authType: l.auth_type || 'SQL Auth', notes: l.notes || '' });
+            dbBySrv.set(l.server_id, arr);
+          });
+
+          const payload = {
+            servers: srvList.map((s, idx) => ({
+              labelName: s.label_name, name: s.name, engine: s.engine, environment: s.environment,
+              status: s.status === 'inactive' ? 'inactive' : 'active',
+              host: decSrvHosts[idx], port: s.port, instanceName: s.instance_name,
+              serverVersion: s.server_version, databaseName: s.database_name,
+              osName: s.os_name, osVersion: s.os_version, osPort: s.os_port,
+              notes: s.notes, pinned: s.pinned,
+              osLogins: osBySrv.get(s.id) || [],
+              logins: dbBySrv.get(s.id) || []
+            }))
+          };
           const env = await encryptBackup(payload, pw);
           const url = URL.createObjectURL(new Blob([JSON.stringify(env, null, 2)], { type: 'application/octet-stream' }));
           const d = new Date();
@@ -1327,7 +1407,9 @@
     $('backup-excel-btn').onclick = async () => {
       if (!(await showConfirm({ title: 'Export to Excel (.xlsx)?', message: 'Downloads a native multi-tab Excel workbook (All Servers + separate tab per DB engine) containing plaintext passwords. Keep it safe.', confirmText: 'Download Excel' }))) return;
       const btn = $('backup-excel-btn');
+      const prevBtnHtml = btn.innerHTML;
       btn.disabled = true;
+      btn.textContent = 'Exporting...';
       try {
         if (!window.DBVaultXlsx || !window.DBVaultXlsx.createXlsxBytes) {
           throw new Error('Excel exporter module not loaded. Refresh the page.');
@@ -1340,28 +1422,46 @@
           sbRest('/server_logins?select=*&order=username.asc')
         ]);
 
+        const srvListAll = servers || [];
+        const osListAll = osL || [];
+        const dbListAll = dbL || [];
+        const srvNameById = new Map(srvListAll.map((s) => [s.id, s.name]));
+
+        // Decrypt ONCE in parallel before building All Servers + per-engine sheets
+        const [decSrvHosts, decOsPws, decDbPws, decDbHosts] = await Promise.all([
+          Promise.all(srvListAll.map((s) => decryptHost(s.host))),
+          Promise.all(osListAll.map(async (o) => {
+            if (!o.password_enc) return '';
+            try { return await decryptText(o.password_enc); }
+            catch { throw new Error(`Could not decrypt server login "${o.username}" on "${srvNameById.get(o.server_id) || 'server'}". Check your Team Vault Passphrase.`); }
+          })),
+          Promise.all(dbListAll.map(async (l) => {
+            if (!l.password_enc) return '';
+            try { return await decryptText(l.password_enc); }
+            catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${srvNameById.get(l.server_id) || 'server'}". Check your Team Vault Passphrase.`); }
+          })),
+          Promise.all(dbListAll.map((l) => l.host ? decryptHost(l.host) : Promise.resolve('')))
+        ]);
+
+        const hostBySrv = new Map(srvListAll.map((s, idx) => [s.id, decSrvHosts[idx]]));
+        const osPwById = new Map(osListAll.map((o, idx) => [o.id, decOsPws[idx]]));
+        const dbPwById = new Map(dbListAll.map((l, idx) => [l.id, decDbPws[idx]]));
+        const dbHostById = new Map(dbListAll.map((l, idx) => [l.id, decDbHosts[idx]]));
+
         const buildSections = async (srvList) => {
           const sections = [];
           for (const s of srvList) {
-            const srvOs = (osL || []).filter((x) => x.server_id === s.id);
-            const srvDb = (dbL || []).filter((x) => x.server_id === s.id);
+            const srvOs = osListAll.filter((x) => x.server_id === s.id);
+            const srvDb = dbListAll.filter((x) => x.server_id === s.id);
             const rowCount = Math.max(1, srvOs.length, srvDb.length);
             const rows = [];
-            const srvHostPlain = await decryptHost(s.host);
+            const srvHostPlain = hostBySrv.get(s.id) || '';
             for (let i = 0; i < rowCount; i++) {
               const o = srvOs[i] || null;
               const l = srvDb[i] || null;
-              let osPw = '';
-              if (o?.password_enc) {
-                try { osPw = await decryptText(o.password_enc); }
-                catch { throw new Error(`Could not decrypt server login "${o.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
-              }
-              let dbPw = '';
-              if (l?.password_enc) {
-                try { dbPw = await decryptText(l.password_enc); }
-                catch { throw new Error(`Could not decrypt DB login "${l.username}" on "${s.name}". Check your Team Vault Passphrase.`); }
-              }
-              const loginHostPlain = l?.host ? await decryptHost(l.host) : '';
+              const osPw = o ? (osPwById.get(o.id) || '') : '';
+              const dbPw = l ? (dbPwById.get(l.id) || '') : '';
+              const loginHostPlain = l ? (dbHostById.get(l.id) || '') : '';
               rows.push([
                 s.label_name, s.os_name, s.os_version, s.name, s.os_port,
                 o?.username || '', osPw,
@@ -1417,15 +1517,31 @@
         showToast((err && err.message) ? err.message : 'Excel export failed');
       } finally {
         btn.disabled = false;
+        btn.innerHTML = prevBtnHtml;
       }
     };
+
+    // Idle auto-lock (30 min) & auto-signout (24 hrs)
+    ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach((ev) => {
+      document.addEventListener(ev, () => recordActivity(false), { passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkIdleTimeout();
+    });
+    setInterval(checkIdleTimeout, 30 * 1000);
 
     // Restore saved session if present
     try {
       const raw = localStorage.getItem(SESSION_KEY);
       if (raw) {
-        state.session = JSON.parse(raw);
-        await loadProfileAndPromptKey();
+        const lastRaw = Number(localStorage.getItem(LAST_ACTIVITY_KEY) || '0');
+        if (lastRaw && (Date.now() - lastRaw) >= IDLE_SIGNOUT_MS) {
+          saveSession(null);
+          handleSignedOut('Signed out after 24 hours of inactivity.');
+        } else {
+          state.session = JSON.parse(raw);
+          await loadProfileAndPromptKey();
+        }
       }
     } catch { saveSession(null); }
   }

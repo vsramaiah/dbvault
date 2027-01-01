@@ -1,18 +1,42 @@
 /* Self-hosted fonts (zero external requests) */
 @font-face {
-  font-family: "Inter";
+  font-family: "IBM Plex Sans";
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("./fonts/inter-latin.woff2") format("woff2");
+  src: url("./fonts/ibm-plex-sans-latin.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Alata";
+  font-family: "IBM Plex Mono";
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url("./fonts/alata-latin.woff2") format("woff2");
+  src: url("./fonts/ibm-plex-mono-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/ibm-plex-mono-700.woff2") format("woff2");
 }
 
 /* DBVault — Built on VaultNest's clean design system
@@ -44,8 +68,8 @@
   --shadow-md: 0 8px 24px rgba(57, 70, 113, 0.09);
   --shadow-nav: 0 -4px 20px rgba(57, 70, 113, 0.06);
 
-  --font-text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-num: "Alata", "Inter", sans-serif;
+  --font-text: "IBM Plex Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+  --font-num: "IBM Plex Mono", Consolas, monospace;
 
   --radius: 18px;
   --radius-sm: 12px;
@@ -80,7 +104,7 @@ html, body {
 
 .num, .vault-count {
   font-family: var(--font-num);
-  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Buttons ---------- */
@@ -295,7 +319,7 @@ input:focus, textarea:focus, .select-input:focus {
 .brand-title {
   margin: 0 0 6px;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 .auth-subtitle {
@@ -359,7 +383,7 @@ input:focus, textarea:focus, .select-input:focus {
   flex-shrink: 0;
 }
 .header-title-group { display: flex; flex-direction: column; line-height: 1.18; }
-.header-title { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--surface); }
+.header-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--surface); }
 .header-status { font-size: 12.5px; color: rgba(255, 255, 255, 0.78); font-weight: 500; }
 
 .desktop-nav {
@@ -393,17 +417,52 @@ input:focus, textarea:focus, .select-input:focus {
   color: var(--indigo);
 }
 
-.header-right { display: flex; align-items: center; gap: 10px; }
+.header-right { display: flex; align-items: center; gap: 12px; }
 
+.header-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.header-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.header-user-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  line-height: 1.15;
+}
+.header-user-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--surface);
+  white-space: nowrap;
+}
 .role-pill {
   padding: 5px 11px;
   border-radius: 99px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   background: rgba(255, 255, 255, 0.18);
   color: var(--surface);
+}
+.role-pill.header-role-sub {
+  padding: 2px 7px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
 }
 .role-pill.role-admin { background: var(--yellow); color: var(--indigo); }
 .role-pill.role-dba { background: var(--teal); color: var(--indigo); }
@@ -446,7 +505,7 @@ input:focus, textarea:focus, .select-input:focus {
   gap: 12px;
   margin-bottom: 16px;
 }
-.section-heading h2 { margin: 0; font-size: 21px; font-weight: 800; }
+.section-heading h2 { margin: 0; font-size: 21px; font-weight: 700; }
 .section-sub { margin: 2px 0 0; font-size: 13px; color: var(--indigo-soft); }
 
 /* ---------- Password Age Badge ---------- */
@@ -493,6 +552,17 @@ input:focus, textarea:focus, .select-input:focus {
   border: none !important;
   box-shadow: none !important;
   padding: 9px 4px;
+}
+.search-box input[type="search"]::-webkit-search-decoration,
+.search-box input[type="search"]::-webkit-search-cancel-button,
+.search-box input[type="search"]::-webkit-search-results-button,
+.search-box input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.search-box input[type="search"]::-ms-clear {
+  display: none;
 }
 
 .filter-bar {
@@ -705,20 +775,21 @@ input:focus, textarea:focus, .select-input:focus {
   padding: 4px 9px;
   border-radius: 8px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   background: #EEF0F7;
   color: var(--indigo);
 }
-.engine-badge[data-engine="mssql"] { background: #E9EEF9; color: #2B4C8C; }
-.engine-badge[data-engine="mysql"] { background: #E6F4F6; color: #0E6B7B; }
-.engine-badge[data-engine="mariadb"] { background: #EDF0F5; color: #2D4363; }
-.engine-badge[data-engine="postgres"] { background: #E7F0FA; color: #254F86; }
-.engine-badge[data-engine="oracle"] { background: #FDECEC; color: #A62626; }
-.engine-badge[data-engine="iris"] { background: #EFEBFB; color: #4C338A; }
-.engine-badge[data-engine="mongodb"] { background: #E6F6EE; color: #196C43; }
-.engine-badge[data-engine="redis"] { background: #FDEEEE; color: #A62639; }
+.engine-badge[data-engine="mssql"] { background: #E3EEFC; color: #1D4ED8; }
+.engine-badge[data-engine="mysql"] { background: #DCF4F6; color: #0E7490; }
+.engine-badge[data-engine="mariadb"] { background: #FEF3DC; color: #A16207; }
+.engine-badge[data-engine="postgres"] { background: #E5E9FA; color: #3730A3; }
+.engine-badge[data-engine="oracle"] { background: #FDEAEA; color: #B91C1C; }
+.engine-badge[data-engine="iris"] { background: #EFE8FC; color: #6D28D9; }
+.engine-badge[data-engine="mongodb"] { background: #E3F6EA; color: #15803D; }
+.engine-badge[data-engine="redis"] { background: #FDECE4; color: #C2410C; }
+.engine-badge[data-engine="other"] { background: #EEF2F6; color: #475569; }
 
 .env-badge {
   display: inline-flex;
@@ -757,7 +828,7 @@ input:focus, textarea:focus, .select-input:focus {
   padding: 3px 10px;
   border-radius: 99px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -767,7 +838,7 @@ input:focus, textarea:focus, .select-input:focus {
 .sc-title-row { display: flex; align-items: center; gap: 6px; }
 .sc-title { font-size: 15.5px; font-weight: 700; color: var(--indigo); }
 .pin-indicator { color: #D49B00; display: inline-flex; }
-.sc-host { font-size: 13px; color: var(--indigo-soft); word-break: break-all; }
+.sc-host { font-size: 13px; color: rgba(57, 70, 113, 0.88); word-break: break-all; }
 
 .sc-footer {
   display: flex;
@@ -975,7 +1046,7 @@ input:focus, textarea:focus, .select-input:focus {
   justify-content: center;
   flex-shrink: 0;
 }
-.sf-header-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--surface); line-height: 1.2; }
+.sf-header-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--surface); line-height: 1.2; }
 .sf-header-sub { font-size: 12px; color: rgba(255, 255, 255, 0.78); margin-top: 2px; }
 
 .confirm-card.sf-modal-card form {
@@ -1125,7 +1196,7 @@ input:focus, textarea:focus, .select-input:focus {
   background: var(--teal);
   color: var(--indigo);
   font-size: 12.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   flex-shrink: 0;
@@ -1133,7 +1204,7 @@ input:focus, textarea:focus, .select-input:focus {
 
 .sd-header-text { min-width: 0; }
 .sd-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sd-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; color: var(--surface); }
+.sd-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; color: var(--surface); }
 
 .sd-env-pill {
   display: inline-flex;
@@ -1143,16 +1214,17 @@ input:focus, textarea:focus, .select-input:focus {
   background: var(--yellow);
   color: var(--indigo);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
 .sd-endpoint {
   margin-top: 3px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.85);
   word-break: break-all;
 }
 
@@ -1215,7 +1287,7 @@ input:focus, textarea:focus, .select-input:focus {
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--indigo);
@@ -1364,7 +1436,7 @@ input:focus, textarea:focus, .select-input:focus {
 .sd-section-title {
   margin: 0;
   font-size: 15.5px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--indigo);
   display: flex;
   align-items: center;
@@ -1453,7 +1525,7 @@ input:focus, textarea:focus, .select-input:focus {
 @media (max-width: 780px) {
   .login-row-5 { grid-template-columns: 1fr; }
 }
-.confirm-title { margin: 0 0 8px; font-size: 18px; font-weight: 800; }
+.confirm-title { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
 .confirm-message { margin: 0 0 18px; font-size: 14px; color: var(--indigo-soft); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
 
@@ -1466,7 +1538,7 @@ input:focus, textarea:focus, .select-input:focus {
 }
 .modal-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .modal-header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-.modal-title { margin: 0; font-size: 19px; font-weight: 800; }
+.modal-title { margin: 0; font-size: 19px; font-weight: 700; }
 
 .detail-fields {
   background: var(--field-bg);

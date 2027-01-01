@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=2" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=35" />
 </head>
 <body>
   <!-- AUTH SCREEN (Sign In / Sign Up) -->
@@ -96,9 +96,9 @@
       <div class="header-inner">
         <div class="header-left">
           <span class="header-logo" data-icon="brandShieldHeader" aria-hidden="true"></span>
-          <div class="header-title-group">
-            <span class="header-title">DBVault</span>
-            <span id="header-user-meta" class="header-status">Signed in</span>
+          <div class="header-user-info">
+            <span id="header-user-meta" class="header-user-name">Signed in</span>
+            <span id="header-role-pill" class="role-pill header-role-sub">Viewer</span>
           </div>
         </div>
 
@@ -118,9 +118,8 @@
         </nav>
 
         <div class="header-right">
-          <span id="header-role-pill" class="role-pill">Viewer</span>
-          <button id="header-logout-btn" type="button" class="header-lock-btn" aria-label="Sign out" title="Sign out">
-            <span class="icon-inline" data-icon="logout"></span>
+          <button id="header-lock-btn" type="button" class="header-lock-btn" aria-label="Lock vault" title="Lock vault">
+            <span class="icon-inline" data-icon="lock"></span>
           </button>
         </div>
       </div>
@@ -675,6 +674,6 @@
   <script src="./config.js?v=2"></script>
   <script src="./icons.js?v=2"></script>
   <script src="./xlsx.js?v=2"></script>
-  <script src="./app.js?v=19"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>
